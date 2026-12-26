@@ -20,6 +20,13 @@ let s:previous = 0
 let s:first = 0
 let s:last = ''
 let s:broken = {}
+" Where the tabs are in the line: [first column, last column, buffer].
+let s:spans = []
+" The keys mapped by the plugin, and if it added "n" to 'mouse'.
+let s:mapped = []
+let s:mouse = 0
+" The click that keepingtabs#locate() has to read again.
+let s:click = ''
 
 function! s:opt(name, default) abort
   let value = get(g:, 'keepingtabs_' . a:name, a:default)
@@ -93,6 +100,8 @@ function! s:enable() abort
     autocmd OptionSet buftype,buflisted call s:update(0)
     autocmd User LspkitDiagnostics,EyeConChanged call s:update(0)
   augroup END
+  call s:unmap()
+  call s:map()
   let &tabline = '%!keepingtabs#line()'
   let &showtabline = s:wanted(0)
   let s:showtabline = &showtabline
@@ -103,6 +112,7 @@ function! s:disable() abort
   if s:on
     let s:on = 0
     autocmd! keepingtabs
+    call s:unmap()
     let &tabline = s:saved.tabline
     let &showtabline = s:saved.showtabline
   endif
@@ -255,7 +265,7 @@ function! s:tabs() abort
     let i += 1
     let icon = icons ? eyecon#buffer(nr) : ''
     let [errors, warnings] = s:problems(nr)
-    let tab = {'active': nr == active,
+    let tab = {'buffer': nr, 'active': nr == active,
           \ 'text': (s:opt('numbers', 1) ? i . ' ' : '') . (icon ==# '' ? '' : icon . ' ')
           \   . s:cut(strtrans(names[nr]), limit) . (getbufvar(nr, '&modified') ? '*' : ''),
           \ 'errors': errors ? ' E' . errors : '', 'warnings': warnings ? ' W' . warnings : ''}
@@ -340,6 +350,8 @@ function! keepingtabs#line() abort
   let s:first = first
 
   let line = first > 0 ? '%#KeepingTabsMore# <' . first . ' ' : ''
+  let s:spans = first > 0 ? [[1, strlen(first) + 3, tabs[first - 1].buffer]] : []
+  let column = first > 0 ? strlen(first) + 4 : 1
   " Vim 8.0 accepts 80 items: without colors for the errors past a limit.
   let items = 0
   for i in range(first, last)
@@ -347,13 +359,17 @@ function! keepingtabs#line() abort
     let group = tab.active ? 'Active' : 'Other'
     if i > first
       let line .= '%#KeepingTabsOther#' . s:escape(mark)
+      let column += gap
     endif
     let text = tab.text
     if tab.width > room
       " Only on a very narrow screen: the name matters more.
       let text = s:cut(text, max([room - 2, 3]))
       let [tab.errors, tab.warnings] = ['', '']
+      let tab.width = s:width(text) + 2
     endif
+    call add(s:spans, [column, column + tab.width - 1, tab.buffer])
+    let column += tab.width
     let line .= '%#KeepingTabs' . group . '# ' . s:escape(text)
     let items += 6
     for [text, name] in [[tab.errors, 'Error'], [tab.warnings, 'Warning']]
@@ -364,7 +380,9 @@ function! keepingtabs#line() abort
     let line .= '%#KeepingTabs' . group . '# '
   endfor
   if last < count_ - 1
-    let line .= '%#KeepingTabsMore# ' . (count_ - 1 - last) . '> '
+    let more = ' ' . (count_ - 1 - last) . '> '
+    let line .= '%#KeepingTabsMore#' . more
+    call add(s:spans, [column, column + strlen(more) - 1, tabs[last + 1].buffer])
   endif
   let s:last = line . '%#KeepingTabsFill#%=' . right
   return s:last
@@ -376,6 +394,146 @@ function! s:total(tabs, first, last, gap) abort
     let total += tab.width
   endfor
   return total
+endfunction
+
+" ---------------------------------------------------------- mouse and digits
+
+function! s:map() abort
+  let maps = {}
+  if s:opt('click', 1) && has('mouse')
+    for key in ['LeftMouse', '2-LeftMouse', '3-LeftMouse', '4-LeftMouse']
+      let maps['<' . key . '>'] = 'keepingtabs#click("\<lt>' . key . '>")'
+    endfor
+    if &mouse !~# '[an]'
+      set mouse+=n
+      let s:mouse = 1
+    endif
+  endif
+  if s:opt('keys', 1)
+    for digit in range(1, 9)
+      let maps[digit] = 'keepingtabs#digit(' . digit . ')'
+    endfor
+  endif
+  for [key, call] in items(maps)
+    " The mappings of the user stay.
+    if maparg(key, 'n') ==# ''
+      execute 'nnoremap <silent> <expr> ' . key . ' ' . call
+      call add(s:mapped, key)
+    endif
+  endfor
+endfunction
+
+function! s:unmap() abort
+  for key in s:mapped
+    if maparg(key, 'n') =~# '^keepingtabs#'
+      execute 'silent! nunmap ' . key
+    endif
+  endfor
+  let s:mapped = []
+  if s:mouse
+    set mouse-=n
+    let s:mouse = 0
+  endif
+endfunction
+
+" The next key when it was already typed: 0 when there is none, -1 when it is
+" not a character.
+function! s:peek() abort
+  let key = getchar(1)
+  return type(key) == type(0) ? key : -1
+endfunction
+
+" A digit typed in Normal mode: the keys to run. The number of a tab when
+" nothing comes after it, else a count, as usual.
+function! keepingtabs#digit(digit) abort
+  let keys = '' . a:digit
+  if v:count > 0 || getcmdwintype() !=# ''
+    return keys
+  endif
+  let tabs = len(keepingtabs#files())
+  let start = reltime()
+  while str2nr(keys) <= tabs
+    let next = s:peek()
+    if next >= 48 && next <= 57
+      let keys .= nr2char(getchar())
+      let start = reltime()
+    elseif next != 0
+      return keys
+    elseif reltimefloat(reltime(start)) * 1000 >= s:opt('delay', 400)
+      return ":\<C-u>call keepingtabs#go(" . keys . ")\<CR>"
+    else
+      sleep 10m
+    endif
+  endwhile
+  return keys
+endfunction
+
+function! s:shown() abort
+  return s:on && &tabline ==# '%!keepingtabs#line()' && getcmdwintype() ==# ''
+        \ && (&showtabline == 2 || (&showtabline == 1 && tabpagenr('$') > 1))
+endfunction
+
+" A click in Normal mode: the keys to run, {key} itself outside of the tabs.
+function! keepingtabs#click(key) abort
+  if !s:shown()
+    return a:key
+  endif
+  if exists('*getmousepos')
+    let place = getmousepos()
+    if place.screenrow != 1
+      return a:key
+    endif
+    let buffer = keepingtabs#at(place.screencol)
+    return buffer ? ":\<C-u>call keepingtabs#show(" . buffer . ")\<CR>" : ''
+  endif
+  " Older versions of Vim only tell the place in a window. For the line of the
+  " tabs they give column 1: look closer.
+  call feedkeys(a:key, 'in')
+  call getchar()
+  let s:click = a:key
+  return v:mouse_col > 1 ? a:key : ":\<C-u>call keepingtabs#locate()\<CR>"
+endfunction
+
+" The buffer of the tab at {column} of the screen, 0: none.
+function! keepingtabs#at(column) abort
+  return s:clicked(s:spans, a:column)
+endfunction
+
+function! s:clicked(spans, column) abort
+  for [first, last, buffer] in a:spans
+    if a:column >= first && a:column <= last
+      return buffer
+    endif
+  endfor
+  return 0
+endfunction
+
+" Without getmousepos(): read the click again while an empty window covers the
+" whole screen, in a tab page that is never drawn.
+function! keepingtabs#locate() abort
+  let [lazy, show] = [&lazyredraw, &showtabline]
+  " One more tab page changes the line.
+  let spans = copy(s:spans)
+  set lazyredraw
+  noautocmd tabnew
+  try
+    setlocal buftype=nofile bufhidden=wipe nobuflisted noswapfile nowrap nolist
+    setlocal nonumber norelativenumber foldcolumn=0 signcolumn=no
+    call setline(1, repeat([repeat(' ', &columns)], 2))
+    let &showtabline = 0
+    call feedkeys(s:click, 'in')
+    call getchar()
+    let [line, column] = [v:mouse_lnum, v:mouse_col]
+  finally
+    let &showtabline = show
+    noautocmd tabclose!
+    let &lazyredraw = lazy
+  endtry
+  if line != 1
+    call feedkeys(s:click, 'in')
+  elseif s:clicked(spans, column)
+    call keepingtabs#show(s:clicked(spans, column))
+  endif
 endfunction
 
 " -------------------------------------------------------------------- moves
@@ -413,7 +571,8 @@ function! s:file_window() abort
   return 0
 endfunction
 
-function! s:show(buffer) abort
+" Show a buffer in a window for files.
+function! keepingtabs#show(buffer) abort
   if a:buffer == bufnr('%') || !s:file_window()
     return
   endif
@@ -431,7 +590,7 @@ function! keepingtabs#go(number) abort
   if a:number < 1 || a:number > len(files)
     return s:error('no tab ' . a:number)
   endif
-  call s:show(files[a:number - 1])
+  call keepingtabs#show(files[a:number - 1])
 endfunction
 
 " Show the file {delta} tabs further; after the last one comes the first.
@@ -440,7 +599,7 @@ function! keepingtabs#move(delta) abort
   if !empty(files)
     let at = index(files, s:active())
     let target = (at < 0 ? 0 : at + a:delta) % len(files)
-    call s:show(files[target < 0 ? target + len(files) : target])
+    call keepingtabs#show(files[target < 0 ? target + len(files) : target])
   endif
 endfunction
 

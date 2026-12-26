@@ -244,8 +244,83 @@ function! Test_show() abort
   KeepingTabs
   call assert_equal(['%!keepingtabs#line()', 2], [&tabline, &showtabline])
   call s:reset()
-  let names = map(copy(g:tuner_registry['vim-keeping-tabs'].options), 'v:val.on_change')
-  call assert_equal(repeat(['keepingtabs#refresh'], 7), names)
+  let names = filter(map(copy(g:tuner_registry['vim-keeping-tabs'].options), 'get(v:val, "on_change", "")'), 'v:val !=# ""')
+  call assert_equal(repeat(['keepingtabs#refresh'], 9), names)
+endfunction
+
+function! Test_digits() abort
+  call s:open(map(range(1, 12), '"d" . v:val . ".txt"'))
+  call s:set('delay', 50)
+  " test/run.sh gives a CTRL-D to Vim: not a key that follows the digit.
+  while getchar(1)
+    call getchar(0)
+  endwhile
+  for number in ['3', '12', '10', '1']
+    " Not feedkeys(..., 'x') for all of it: an <Esc> would follow the digit.
+    " A command first, or v:count is still the one of another test.
+    execute "normal! \<Esc>"
+    call feedkeys(number[1 :], 'n')
+    call assert_equal(":\<C-u>call keepingtabs#go(" . number . ")\<CR>", keepingtabs#digit(number[0]))
+  endfor
+  " Counts work as usual.
+  call setline(1, range(1, 40))
+  call feedkeys('12G', 'tx')
+  call assert_equal([12, 'd1.txt'], [line('.'), bufname('%')])
+  call feedkeys('3dd', 'tx')
+  call assert_equal(['15', 37], [getline('.'), line('$')])
+  call feedkeys('2d3d', 'tx')
+  call assert_equal(['21', 31], [getline('.'), line('$')])
+  call feedkeys('gg30j', 'tx')
+  call assert_equal([31, 'd1.txt'], [line('.'), bufname('%')])
+  " In Insert mode, a digit is a digit.
+  call feedkeys("ggO2\<Esc>", 'tx')
+  call assert_equal(['2', 'd1.txt'], [getline(1), bufname('%')])
+  " No such tab: a count at once.
+  call s:set('delay', 5000)
+  let start = reltime()
+  call feedkeys('99k', 'tx')
+  call assert_true(reltimefloat(reltime(start)) < 2)
+  call s:set('keys', 0)
+  call assert_equal('', maparg('3', 'n'))
+  " The mapping of the user stays.
+  nnoremap 3 :let g:three = 1<CR>
+  call s:set('keys', 1)
+  call assert_match('three', maparg('3', 'n'))
+  call assert_match('digit(4)', maparg('4', 'n'))
+  call s:set('enabled', 0)
+  call assert_equal('', maparg('4', 'n'))
+  call assert_match('three', maparg('3', 'n'))
+  nunmap 3
+  call s:reset()
+endfunction
+
+function! Test_mouse() abort
+  set mouse=
+  call s:reset()
+  call assert_equal('n', &mouse)
+  call assert_match('click', maparg('<LeftMouse>', 'n'))
+  call s:set('click', 0)
+  call assert_equal(['', ''], [&mouse, maparg('<LeftMouse>', 'n')])
+  " The key of a click on each tab, with the functions of recent versions.
+  call s:open(['a8.txt', 'b8.txt'])
+  call s:screen()
+  for [column, name] in [[1, 'a8.txt'], [10, 'a8.txt'], [12, 'b8.txt'], [21, 'b8.txt'], [22, '']]
+    call assert_equal(name, bufname(keepingtabs#at(column) ? keepingtabs#at(column) : 9999), column)
+  endfor
+  call s:open(map(range(1, 30), '"m" . v:val . ".txt"'))
+  KeepingTabs 15
+  let line = s:screen()
+  let left = matchstr(line, '^ <\zs\d\+')
+  let right = matchstr(line, '\d\+\ze>$')
+  call assert_equal('m' . left . '.txt', bufname(keepingtabs#at(2)))
+  call assert_equal('m' . (31 - right) . '.txt', bufname(keepingtabs#at(strlen(line))))
+  set mouse=a
+  call s:reset()
+  call assert_equal('a', &mouse)
+  call s:set('enabled', 0)
+  call assert_equal('a', &mouse)
+  set mouse=
+  call s:reset()
 endfunction
 
 function! Test_colorscheme() abort
@@ -269,7 +344,8 @@ endfunction
 
 let s:failed = 0
 for s:name in ['Test_line', 'Test_names', 'Test_many', 'Test_problems', 'Test_special',
-      \ 'Test_moves', 'Test_close', 'Test_parts', 'Test_show', 'Test_colorscheme', 'Test_ascii']
+      \ 'Test_moves', 'Test_close', 'Test_parts', 'Test_show', 'Test_digits',
+      \ 'Test_mouse', 'Test_colorscheme', 'Test_ascii']
   let v:errors = []
   try
     call call(s:name, [])
