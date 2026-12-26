@@ -9,7 +9,7 @@ CONTENTS                                                *keepingtabs-contents*
 
   1. Introduction ............................ |keepingtabs-intro|
   2. Commands ................................ |keepingtabs-commands|
-  3. Mappings ................................ |keepingtabs-mappings|
+  3. Mouse and keys .......................... |keepingtabs-mappings|
   4. Options ................................. |keepingtabs-options|
   5. Errors and warnings ..................... |keepingtabs-problems|
   6. Other plugins ........................... |keepingtabs-parts|
@@ -53,9 +53,19 @@ no tab: the one of the last file stays selected.
 From a help or explorer window, the file opens in a window that has a file.
 
 ==============================================================================
-3. MAPPINGS                                             *keepingtabs-mappings*
+3. MOUSE AND KEYS                                       *keepingtabs-mappings*
 
-No key is mapped. These ones can be, in Normal mode:
+In Normal mode, a click on a tab goes to it. A click on "<3" or "4>" goes to
+the first file that is left out on that side.
+
+In Normal mode, a number alone goes to the tab: 3 for tab 3, 12 for tab 12.
+Counts work as usual: after 3dd or 12G no tab changes. To tell them apart, the
+plugin waits |g:keepingtabs_delay| milliseconds for the next key. A number
+greater than the number of tabs is always a count.
+
+A key that you mapped yourself in your vimrc is left as it is.
+
+These ones can be mapped, in Normal mode:
 
                                                     *<Plug>(keepingtabs-next)*
 <Plug>(keepingtabs-next)        [count] tabs further
@@ -97,6 +107,20 @@ g:keepingtabs_icon      Show the icon of the files, such as [lua], when
 
                                                       *g:keepingtabs_problems*
 g:keepingtabs_problems  Show the number of errors and warnings. Default: 1
+
+                                                         *g:keepingtabs_click*
+g:keepingtabs_click     A click on a tab goes to it. Adds "n" to 'mouse' if
+                        the mouse is off in Normal mode: a click then moves
+                        the cursor too, and the terminal needs a key held to
+                        select text (often Shift, Option or Fn). 0: leave
+                        the mouse as it is. Default: 1
+
+                                                          *g:keepingtabs_keys*
+g:keepingtabs_keys      A number alone goes to the tab. Default: 1
+
+                                                         *g:keepingtabs_delay*
+g:keepingtabs_delay     Milliseconds to wait for a command after a number. If
+                        your counts change the tab, use more. Default: 400
 
                                                         *g:keepingtabs_length*
 g:keepingtabs_length    Longest name, in columns. The start of a longer one is
@@ -175,7 +199,11 @@ the tab.
 ==============================================================================
 8. LIMITS                                                 *keepingtabs-limits*
 
-- The tabs cannot be clicked: Vim only knows clicks for its own tab pages.
+- Clicks and numbers work in Normal mode only.
+- A macro that goes to a tab with a number does not play back well: the next
+  key follows at once, so the number is a count. Use :KeepingTabs {N} in it.
+- With a Vim older than 8.1.2292, a click past column 223 may need
+  :set ttymouse=sgr
 - In gvim, remove "e" from 'guioptions', or the tabs of the window system are
   shown instead of this line.
 - The number of a tab is its place in the line, not the number of the buffer:

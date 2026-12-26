@@ -13,6 +13,8 @@ modified and the number of its errors and warnings. For every Vim from 8.0 on.
 - **Same name, no doubt**: `src/main.c` and `test/main.c` show their folder.
 - **Many files**: the tabs around the current one, and how many are left out on
   each side.
+- **Click on a tab, or type its number**: `3` goes to tab 3, and `3dd` still
+  deletes three lines.
 - **Closing a tab keeps your windows** as they are.
 - **Errors and warnings** from vim-lspkit with nothing to set, or from any
   linter with a small function.
@@ -95,7 +97,11 @@ Windows), then run `:helptags ~/.vim/doc`.
 
 ## Usage
 
-The tabs are there at once.
+The tabs are there at once. In Normal mode:
+
+- **click on a tab** to go to it;
+- **type its number**: `3`, or `12`. Counts such as `3dd` and `12G` work as
+  usual: the plugin waits 0.4 second to see if a command follows.
 
 | Command | Effect |
 | --- | --- |
@@ -105,7 +111,7 @@ The tabs are there at once.
 | `:KeepingTabs! close` | close it and lose its changes |
 | `:KeepingTabs` | hide the tabs, or show them again |
 
-No key is mapped. For example:
+Other keys are yours to map. For example:
 
 ```vim
 nmap <Tab>     <Plug>(keepingtabs-next)
@@ -116,7 +122,9 @@ nmap <Leader>q <Plug>(keepingtabs-close)
 
 `3<Leader>g` goes to tab 3. In a terminal, `<Tab>` is the same key as `CTRL-I`.
 
-The tabs cannot be clicked: Vim only knows clicks for its own tab pages.
+For the clicks, the plugin turns the mouse on in Normal mode if it is off. To
+select text with the terminal, you then have to hold a key (often Shift, Option
+or Fn). `let g:keepingtabs_click = 0` leaves the mouse as it is.
 
 ## Configuration
 
@@ -128,6 +136,9 @@ let g:keepingtabs_always = 1         " 0: only from two files
 let g:keepingtabs_numbers = 1
 let g:keepingtabs_icon = 1           " with vim-eye-con
 let g:keepingtabs_problems = 1       " E2 W1
+let g:keepingtabs_click = 1          " a click on a tab goes to it
+let g:keepingtabs_keys = 1           " 3 goes to tab 3
+let g:keepingtabs_delay = 400        " milliseconds to wait for the dd of 3dd
 let g:keepingtabs_length = 30        " longest name, 0: no limit
 let g:keepingtabs_separator = '|'
 ```
