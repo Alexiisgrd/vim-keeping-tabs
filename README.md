@@ -1,0 +1,158 @@
+# vim-keeping-tabs
+
+**A tab for each open file**, at the top of the screen, with `*` when it is
+modified and the number of its errors and warnings. For every Vim from 8.0 on.
+
+![the tabs](assets/demo.gif)
+
+```
+ 1 brew.sh E2 W1 | 2 coffee.lua* | 3 notes.md
+```
+
+- **Files, not tab pages**: every file you open has its tab.
+- **Same name, no doubt**: `src/main.c` and `test/main.c` show their folder.
+- **Many files**: the tabs around the current one, and how many are left out on
+  each side.
+- **Closing a tab keeps your windows** as they are.
+- **Errors and warnings** from vim-lspkit with nothing to set, or from any
+  linter with a small function.
+- **Works with** [vim-eye-con](https://github.com/Alexiisgrd/vim-eye-con) for
+  the icons and [vim-tuner](https://github.com/Alexiisgrd/vim-tuner) for the
+  options. None of these plugins is needed.
+- **Plain ASCII**, in the colors of your color scheme.
+- Tested on Vim 8.0.0000 and on Vim 9.
+
+## Screenshots
+
+| More files than room | Vim 8.0.0000, alone |
+| --- | --- |
+| ![many files](assets/many.png) | ![Vim 8.0](assets/vim80.png) |
+
+The options in vim-tuner:
+
+![tuner](assets/tuner.png)
+
+## Installation
+
+The repository follows the standard plugin layout, so any method works.
+
+### [Pathogen](https://github.com/tpope/vim-pathogen)
+
+```sh
+cd ~/.vim/bundle
+git clone https://github.com/Alexiisgrd/vim-keeping-tabs.git
+```
+
+Then run `:Helptags` once to build the help tags.
+
+### Vim 8 native packages
+
+No plugin manager needed (see `:help packages`):
+
+```sh
+mkdir -p ~/.vim/pack/plugins/start
+cd ~/.vim/pack/plugins/start
+git clone https://github.com/Alexiisgrd/vim-keeping-tabs.git
+vim -u NONE -c 'helptags vim-keeping-tabs/doc' -c q
+```
+
+### [vim-plug](https://github.com/junegunn/vim-plug)
+
+```vim
+Plug 'Alexiisgrd/vim-keeping-tabs'
+```
+
+Then `:PlugInstall`.
+
+### [Vundle](https://github.com/VundleVim/Vundle.vim)
+
+```vim
+Plugin 'Alexiisgrd/vim-keeping-tabs'
+```
+
+Then `:PluginInstall`.
+
+### [minpac](https://github.com/k-takata/minpac)
+
+```vim
+call minpac#add('Alexiisgrd/vim-keeping-tabs')
+```
+
+Then `:call minpac#update()`.
+
+### [dein.vim](https://github.com/Shougo/dein.vim)
+
+```vim
+call dein#add('Alexiisgrd/vim-keeping-tabs')
+```
+
+Then `:call dein#install()`.
+
+### Manually
+
+Copy `plugin/`, `autoload/` and `doc/` into `~/.vim/` (or `vimfiles\` on
+Windows), then run `:helptags ~/.vim/doc`.
+
+## Usage
+
+The tabs are there at once.
+
+| Command | Effect |
+| --- | --- |
+| `:KeepingTabs 3` | go to tab 3 |
+| `:KeepingTabs next`, `:KeepingTabs previous` | go to the tab beside |
+| `:KeepingTabs close` | close the current tab, `close 3` for tab 3 |
+| `:KeepingTabs! close` | close it and lose its changes |
+| `:KeepingTabs` | hide the tabs, or show them again |
+
+No key is mapped. For example:
+
+```vim
+nmap <Tab>     <Plug>(keepingtabs-next)
+nmap <S-Tab>   <Plug>(keepingtabs-previous)
+nmap <Leader>g <Plug>(keepingtabs-go)
+nmap <Leader>q <Plug>(keepingtabs-close)
+```
+
+`3<Leader>g` goes to tab 3. In a terminal, `<Tab>` is the same key as `CTRL-I`.
+
+The tabs cannot be clicked: Vim only knows clicks for its own tab pages.
+
+## Configuration
+
+The defaults:
+
+```vim
+let g:keepingtabs_enabled = 1
+let g:keepingtabs_always = 1         " 0: only from two files
+let g:keepingtabs_numbers = 1
+let g:keepingtabs_icon = 1           " with vim-eye-con
+let g:keepingtabs_problems = 1       " E2 W1
+let g:keepingtabs_length = 30        " longest name, 0: no limit
+let g:keepingtabs_separator = '|'
+```
+
+Errors and warnings from another linter, here ALE:
+
+```vim
+function! AleProblems(buffer) abort
+  let found = ale#statusline#Count(a:buffer)
+  return [found.error + found.style_error, found.warning + found.style_warning]
+endfunction
+let g:keepingtabs_source = 'AleProblems'
+autocmd User ALELintPost call keepingtabs#redraw()
+```
+
+Another plugin can show something at the right of the line, see
+`:help keepingtabs-parts`. Everything else is in `:help keepingtabs`.
+
+## Running the tests
+
+```sh
+test/run.sh                 # with the vim in your PATH
+test/run.sh /path/to/vim    # with another Vim, e.g. a Vim 8.0.0000 build
+```
+
+## License
+
+MIT, see [LICENSE](LICENSE).
