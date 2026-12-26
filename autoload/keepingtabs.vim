@@ -12,6 +12,8 @@ let s:saved = {}
 " The value the plugin gave to 'showtabline'. Another one means that a menu
 " hides the line for a while: leave it.
 let s:showtabline = -1
+" ['tabline', value for 'showtabline'] once the menu is closed.
+let s:waiting = ['', 1]
 " The last file entered: its tab stays selected in a help or explorer window.
 let s:current = 0
 " The one before: a tool may open a window, then make it something else.
@@ -78,13 +80,16 @@ endfunction
 
 function! keepingtabs#start() abort
   if s:opt('enabled', 1)
-    call s:enable()
+    call s:enable(1)
   endif
 endfunction
 
-function! s:enable() abort
+function! s:enable(force) abort
   if !s:on
-    let s:saved = {'tabline': &tabline, 'showtabline': &showtabline}
+    " 0 from a menu that hides the line, see s:put(), is not the real value.
+    let hidden = &showtabline == 0 && !a:force
+    let s:saved = {'tabline': &tabline,
+          \ 'showtabline': hidden ? (&tabline ==# '' ? 1 : 2) : &showtabline}
     let s:on = 1
   endif
   let s:broken = {}
@@ -103,28 +108,55 @@ function! s:enable() abort
   call s:unmap()
   call s:map()
   let &tabline = '%!keepingtabs#line()'
-  let &showtabline = s:wanted(0)
-  let s:showtabline = &showtabline
+  let s:showtabline = s:wanted(0)
+  call s:put(s:showtabline, a:force)
   call s:enter()
 endfunction
 
-function! s:disable() abort
+function! s:disable(force) abort
   if s:on
     let s:on = 0
     autocmd! keepingtabs
     call s:unmap()
     let &tabline = s:saved.tabline
-    let &showtabline = s:saved.showtabline
+    call s:put(s:saved.showtabline, a:force)
+  endif
+endfunction
+
+" Set 'showtabline'. A menu such as :Tuner sets it to 0 to hide the line, then
+" sets it as it was when it closes: unless {force}, wait for that.
+function! s:put(value, force) abort
+  augroup keepingtabs_wait
+    autocmd!
+    if &showtabline == 0 && a:value != 0 && !a:force
+      let s:waiting = [&tabline, a:value]
+      autocmd OptionSet showtabline call s:put_now()
+      autocmd CursorMoved,CursorMovedI,CursorHold * call s:put_now()
+    else
+      let &showtabline = a:value
+    endif
+  augroup END
+endfunction
+
+function! s:put_now() abort
+  autocmd! keepingtabs_wait
+  " Not when another plugin has taken the line since.
+  if &tabline ==# s:waiting[0]
+    let &showtabline = s:waiting[1]
   endif
 endfunction
 
 " Take the options and g:keepingtabs_parts into account again.
 function! keepingtabs#refresh(...) abort
+  call s:refresh(0)
+endfunction
+
+function! s:refresh(force) abort
   if s:opt('enabled', 1)
-    call s:enable()
+    call s:enable(a:force)
     call keepingtabs#redraw()
   else
-    call s:disable()
+    call s:disable(a:force)
   endif
 endfunction
 
@@ -544,7 +576,7 @@ function! keepingtabs#command(bang, ...) abort
   let number = a:0 > 1 ? str2nr(a:2) : 0
   if what ==# ''
     let g:keepingtabs_enabled = !s:on
-    call keepingtabs#refresh()
+    call s:refresh(1)
   elseif what =~# '^\d\+$'
     call keepingtabs#go(str2nr(what))
   elseif what ==# 'next' || what ==# 'previous'

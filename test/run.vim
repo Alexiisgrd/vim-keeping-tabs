@@ -248,6 +248,36 @@ function! Test_show() abort
   call assert_equal(repeat(['keepingtabs#refresh'], 9), names)
 endfunction
 
+" :Tuner hides the line, then sets 'showtabline' as it was before.
+function! Test_menu() abort
+  call s:open(['a9.txt', 'b9.txt'])
+  for [before, enabled, after] in [[2, 0, 1], [1, 1, 2]]
+    set showtabline=0
+    call s:set('enabled', enabled)
+    call assert_equal(0, &showtabline)
+    let &showtabline = before
+    " Vim does not do it during its startup.
+    doautocmd OptionSet showtabline
+    call assert_equal([enabled ? '%!keepingtabs#line()' : 'mine', after], [&tabline, &showtabline])
+  endfor
+  " Without a menu: at the next move.
+  call s:set('always', 0)
+  bwipeout b9.txt
+  call assert_equal(0, &showtabline)
+  call s:set('always', 1)
+  doautocmd CursorMoved
+  call assert_equal(2, &showtabline)
+  " Another plugin took the line in the meantime.
+  set showtabline=0
+  call s:set('enabled', 0)
+  set tabline=other showtabline=2
+  doautocmd OptionSet showtabline
+  call assert_equal(['other', 2], [&tabline, &showtabline])
+  set tabline=mine showtabline=1
+  call s:reset()
+  call assert_equal(['%!keepingtabs#line()', 2], [&tabline, &showtabline])
+endfunction
+
 function! Test_digits() abort
   call s:open(map(range(1, 12), '"d" . v:val . ".txt"'))
   call s:set('delay', 50)
@@ -344,7 +374,7 @@ endfunction
 
 let s:failed = 0
 for s:name in ['Test_line', 'Test_names', 'Test_many', 'Test_problems', 'Test_special',
-      \ 'Test_moves', 'Test_close', 'Test_parts', 'Test_show', 'Test_digits',
+      \ 'Test_moves', 'Test_close', 'Test_parts', 'Test_show', 'Test_menu', 'Test_digits',
       \ 'Test_mouse', 'Test_colorscheme', 'Test_ascii']
   let v:errors = []
   try
