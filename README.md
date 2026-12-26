@@ -16,8 +16,9 @@ modified and the number of its errors and warnings. For every Vim from 8.0 on.
 - **Click on a tab, or type its number**: `3` goes to tab 3, and `3dd` still
   deletes three lines.
 - **Closing a tab keeps your windows** as they are.
-- **Errors and warnings** from vim-lspkit with nothing to set, or from any
-  linter with a small function.
+- **Errors and warnings** from
+  [vim-lspkit](https://github.com/Alexiisgrd/vim-lspkit) with nothing to set, or
+  from any linter with a small function.
 - **Works with** [vim-eye-con](https://github.com/Alexiisgrd/vim-eye-con) for
   the icons and [vim-tuner](https://github.com/Alexiisgrd/vim-tuner) for the
   options. None of these plugins is needed.
