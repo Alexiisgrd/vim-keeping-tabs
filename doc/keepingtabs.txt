@@ -1,0 +1,185 @@
+*keepingtabs.txt*  A tab for each open file, at the top of the screen.
+
+Author:  Alexiisgrd
+License: MIT (see the LICENSE file)
+Requires: Vim 8.0 or later
+
+==============================================================================
+CONTENTS                                                *keepingtabs-contents*
+
+  1. Introduction ............................ |keepingtabs-intro|
+  2. Commands ................................ |keepingtabs-commands|
+  3. Mappings ................................ |keepingtabs-mappings|
+  4. Options ................................. |keepingtabs-options|
+  5. Errors and warnings ..................... |keepingtabs-problems|
+  6. Other plugins ........................... |keepingtabs-parts|
+  7. Colors .................................. |keepingtabs-colors|
+  8. Limits .................................. |keepingtabs-limits|
+
+==============================================================================
+1. INTRODUCTION                                            *keepingtabs-intro*
+
+The first line of the screen shows the open files: >
+
+     1 brew.sh E2 W1 | 2 coffee.lua* | 3 notes.md
+<
+    *           the file has changes that are not written
+    E2 W1       2 errors and 1 warning, see |keepingtabs-problems|
+    <3   4>     3 more tabs to the left, 4 more to the right
+    tab 1/2     the tab page of Vim, when there are several
+
+A tab is a file in the list of |:ls|. Files with the same name are shown with
+their folder. The help, the quickfix list and the windows of other plugins have
+no tab: the one of the last file stays selected.
+
+==============================================================================
+2. COMMANDS                                             *keepingtabs-commands*
+
+                                                                *:KeepingTabs*
+:KeepingTabs            Show the tabs, or go back to the 'tabline' you had.
+
+:KeepingTabs {N}        Go to tab {N}.
+
+:KeepingTabs next [N]
+:KeepingTabs previous [N]
+                        Go one tab, or [N] tabs, further or back. After the
+                        last one comes the first.
+
+:KeepingTabs[!] close [N]
+                        Close the current tab, or tab [N]. The windows stay
+                        open and show the next file. With [!], the changes
+                        that are not written are lost.
+
+From a help or explorer window, the file opens in a window that has a file.
+
+==============================================================================
+3. MAPPINGS                                             *keepingtabs-mappings*
+
+No key is mapped. These ones can be, in Normal mode:
+
+                                                    *<Plug>(keepingtabs-next)*
+<Plug>(keepingtabs-next)        [count] tabs further
+                                                *<Plug>(keepingtabs-previous)*
+<Plug>(keepingtabs-previous)    [count] tabs back
+                                                      *<Plug>(keepingtabs-go)*
+<Plug>(keepingtabs-go)          go to tab [count]
+                                                   *<Plug>(keepingtabs-close)*
+<Plug>(keepingtabs-close)       close the current tab
+
+For example, with 3<Leader>g to go to tab 3: >
+
+    nmap <Tab>     <Plug>(keepingtabs-next)
+    nmap <S-Tab>   <Plug>(keepingtabs-previous)
+    nmap <Leader>g <Plug>(keepingtabs-go)
+    nmap <Leader>q <Plug>(keepingtabs-close)
+<
+In a terminal, <Tab> is the same key as CTRL-I (see |CTRL-I|).
+
+==============================================================================
+4. OPTIONS                                               *keepingtabs-options*
+
+Set them in your vimrc, or in the menu of vim-tuner (:Tuner) if you have it.
+After a change by hand, call keepingtabs#refresh().
+
+                                                       *g:keepingtabs_enabled*
+g:keepingtabs_enabled   Show the tabs. Default: 1
+
+                                                        *g:keepingtabs_always*
+g:keepingtabs_always    Show them for a single file too. 0: from two files, or
+                        two tab pages. Default: 1
+
+                                                       *g:keepingtabs_numbers*
+g:keepingtabs_numbers   Number the tabs. Default: 1
+
+                                                          *g:keepingtabs_icon*
+g:keepingtabs_icon      Show the icon of the files, such as [lua], when
+                        vim-eye-con is there. Default: 1
+
+                                                      *g:keepingtabs_problems*
+g:keepingtabs_problems  Show the number of errors and warnings. Default: 1
+
+                                                        *g:keepingtabs_length*
+g:keepingtabs_length    Longest name, in columns. The start of a longer one is
+                        cut. 0: no limit. Default: 30
+
+                                                     *g:keepingtabs_separator*
+g:keepingtabs_separator
+                        What is between two tabs. Default: '|'
+
+==============================================================================
+5. ERRORS AND WARNINGS             *keepingtabs-problems* *g:keepingtabs_source*
+
+The plugin does not look for errors by itself. The numbers come from
+vim-lspkit when it is there, with nothing to set, or from the function named in
+g:keepingtabs_source. It gets the number of a buffer, and returns a list with
+the number of errors and the number of warnings. With ALE: >
+
+    function! AleProblems(buffer) abort
+      let found = ale#statusline#Count(a:buffer)
+      return [found.error + found.style_error,
+            \ found.warning + found.style_warning]
+    endfunction
+    let g:keepingtabs_source = 'AleProblems'
+    autocmd User ALELintPost call keepingtabs#redraw()
+<
+The function is called each time the line is drawn: it has to be fast. After
+an error in it, it is not called again until keepingtabs#refresh().
+
+==============================================================================
+6. OTHER PLUGINS                      *keepingtabs-parts* *g:keepingtabs_parts*
+
+A plugin can show something at the right of the line, by adding it to this
+dictionary, even before this plugin is loaded: >
+
+    if !exists('g:keepingtabs_parts')
+      let g:keepingtabs_parts = {}
+    endif
+    let g:keepingtabs_parts['name'] = {'text': 'my#function'}
+<
+    text        name of a function without argument that returns the text, ''
+                to show nothing. It has to be fast.
+    group       highlight group, optional
+
+The first 8 parts are shown, in the order of their names; none of them if they
+take more than half of the screen.
+
+                                                        *keepingtabs#redraw()*
+keepingtabs#redraw()    Draw the line again, when a text changed. Does nothing
+                        when the tabs are off.
+                                                       *keepingtabs#refresh()*
+keepingtabs#refresh()   Take the options and the parts into account again.
+                                                         *keepingtabs#files()*
+keepingtabs#files()     The numbers of the buffers that have a tab, in order.
+                                                        *keepingtabs#errors()*
+keepingtabs#errors()    The functions that failed, with their error.
+
+Test get(g:, 'loaded_keepingtabs', 0) before calling them.
+
+==============================================================================
+7. COLORS                                                 *keepingtabs-colors*
+
+The groups follow the color scheme:
+
+    KeepingTabsActive           the selected tab            |hl-TabLineSel|
+    KeepingTabsOther            the other tabs              |hl-TabLine|
+    KeepingTabsFill             the rest of the line        |hl-TabLineFill|
+    KeepingTabsMore             "<3", "4>" and "tab 1/2"    |hl-TabLine|
+    KeepingTabsErrorActive      "E2" in the selected tab    |hl-ErrorMsg|
+    KeepingTabsErrorOther       "E2" in the other tabs
+    KeepingTabsWarningActive    "W1" in the selected tab    |hl-WarningMsg|
+    KeepingTabsWarningOther     "W1" in the other tabs
+
+The last four have the color of the errors and warnings, on the background of
+the tab.
+
+==============================================================================
+8. LIMITS                                                 *keepingtabs-limits*
+
+- The tabs cannot be clicked: Vim only knows clicks for its own tab pages.
+- In gvim, remove "e" from 'guioptions', or the tabs of the window system are
+  shown instead of this line.
+- The number of a tab is its place in the line, not the number of the buffer:
+  it changes when a file before it is closed.
+- Without 'hidden', Vim does not leave a file that has changes.
+
+ vim:tw=78:ts=8:ft=help:norl:
