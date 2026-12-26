@@ -1,0 +1,295 @@
+" Run the tests from the root of the repository:
+"
+"   test/run.sh [path/to/vim]
+"
+" The exit code is 0 when every test passes.
+
+set nocompatible t_Co=256 encoding=utf-8 hidden noswapfile
+let s:root = expand('<sfile>:p:h:h')
+execute 'set runtimepath^=' . fnameescape(s:root)
+set columns=80 lines=24
+set tabline=mine showtabline=1
+runtime plugin/keepingtabs.vim
+call keepingtabs#start()
+
+let s:results = []
+
+" The first line of the screen.
+function! s:screen() abort
+  redraw
+  return substitute(join(map(range(1, &columns), 'nr2char(screenchar(1, v:val))'), ''), '\s\+$', '', '')
+endfunction
+
+function! s:set(name, value) abort
+  let g:['keepingtabs_' . a:name] = a:value
+  call keepingtabs#refresh()
+endfunction
+
+function! s:reset() abort
+  for name in filter(keys(g:), 'v:val =~# "^keepingtabs_"')
+    unlet g:[name]
+  endfor
+  call keepingtabs#refresh()
+endfunction
+
+" Only these files, the first one is shown.
+function! s:open(names) abort
+  silent! tabonly!
+  silent! only!
+  enew!
+  let blank = bufnr('%')
+  for name in a:names
+    execute 'silent badd' fnameescape(name)
+  endfor
+  execute 'silent buffer' fnameescape(a:names[0])
+  for nr in range(1, bufnr('$'))
+    if bufexists(nr) && index(a:names, bufname(nr)) < 0
+      execute 'silent! bwipeout!' nr
+    endif
+  endfor
+  " Buffers keep their number from a test to the next one: use the order.
+  let s:order = keepingtabs#files()
+endfunction
+
+function! Test_line() abort
+  call s:open(['a1.txt', 'b1.txt', 'c1.txt'])
+  call assert_equal(' 1 a1.txt | 2 b1.txt | 3 c1.txt', s:screen())
+  call setline(1, 'x')
+  call assert_equal(' 1 a1.txt* | 2 b1.txt | 3 c1.txt', s:screen())
+  buffer b1.txt
+  call assert_equal(' 1 a1.txt* | 2 b1.txt | 3 c1.txt', s:screen())
+  " The selected tab has its own color.
+  call assert_notequal(screenattr(1, 5), screenattr(1, 16))
+  call assert_equal(screenattr(1, 5), screenattr(1, 27))
+  " In the background: Vim 8.0 does not draw the line by itself.
+  badd d1.txt
+  call assert_equal(' 1 a1.txt* | 2 b1.txt | 3 c1.txt | 4 d1.txt', s:screen())
+  bwipeout d1.txt
+  call assert_equal(' 1 a1.txt* | 2 b1.txt | 3 c1.txt', s:screen())
+  silent file new1.txt
+  call assert_match(' 2 new1\.txt ', s:screen())
+  call s:set('numbers', 0)
+  call s:set('separator', '')
+  call assert_match('^ a1\.txt\*  new1\.txt  c1\.txt', s:screen())
+  call s:reset()
+endfunction
+
+function! Test_names() abort
+  call s:open(['src/main.c', 'test/main.c', 'x/deep/same.c', 'y/deep/same.c', '100%#Error#.txt'])
+  set columns=120
+  let line = s:screen()
+  call assert_match(' 1 src/main\.c | 2 test/main\.c | 3 x/deep/same\.c | 4 y/deep/same\.c | 5', line)
+  call assert_match('5 100%#Error#\.txt', s:screen())
+  set columns=80
+  call s:open(['a-very-long-name-that-does-not-fit-in-a-tab.txt'])
+  call assert_equal(' 1 ..at-does-not-fit-in-a-tab.txt', s:screen())
+  call s:set('length', 0)
+  call assert_equal(' 1 a-very-long-name-that-does-not-fit-in-a-tab.txt', s:screen())
+  call s:reset()
+endfunction
+
+function! Test_many() abort
+  call s:open(map(range(1, 30), '"file" . v:val . ".txt"'))
+  for number in [1, 15, 30, 14, 2, 29, 1]
+    call keepingtabs#go(number)
+    let line = s:screen()
+    call assert_match(' ' . number . ' file' . number . '\.txt\%( \|$\)', line, number)
+    call assert_true(strlen(line) <= 80, line)
+    call assert_equal(number > 1 && line !~# ' 1 file1\.txt', line =~# '^ <\d', line)
+    call assert_equal(line !~# '30 file30\.txt', line =~# ' \d\+>$', line)
+  endfor
+  " Narrow and wide screens, with colors for each tab.
+  function! TestAll(buffer) abort
+    return [1, 2, 3, 4]
+  endfunction
+  call s:set('source', 'TestAll')
+  for size in [20, 40, 200, 400]
+    let &columns = size
+    for number in [1, 30, 15]
+      call keepingtabs#go(number)
+      call assert_match((size > 20 ? 'file' : '') . number . '\.txt', s:screen(), size . ' ' . number)
+    endfor
+  endfor
+  set columns=80
+  call s:reset()
+endfunction
+
+function! TestCount(buffer) abort
+  let s:calls = get(s:, 'calls', 0) + 1
+  return get(g:test_counts, bufname(a:buffer), [0, 0, 0, 0])
+endfunction
+
+function! TestBroken(buffer) abort
+  let s:broken_calls = get(s:, 'broken_calls', 0) + 1
+  throw 'oops'
+endfunction
+
+function! Test_problems() abort
+  call s:open(['a2.txt', 'b2.txt'])
+  let g:test_counts = {'a2.txt': [2, 1, 5, 5], 'b2.txt': [0, 3, 0, 0]}
+  call s:set('source', 'TestCount')
+  call assert_equal(' 1 a2.txt E2 W1 | 2 b2.txt W3', s:screen())
+  call assert_notequal(screenattr(1, 4), screenattr(1, 11))
+  call assert_notequal(screenattr(1, 4), screenattr(1, 14))
+  " The event of vim-lspkit.
+  let g:test_counts = {}
+  doautocmd <nomodeline> User LspkitDiagnostics
+  call assert_equal(' 1 a2.txt | 2 b2.txt', s:screen())
+  let g:test_counts = {'a2.txt': [1, 0]}
+  call s:set('problems', 0)
+  call assert_equal(' 1 a2.txt | 2 b2.txt', s:screen())
+  call s:set('problems', 1)
+  call s:set('source', 'TestBroken')
+  call s:screen()
+  call assert_equal(' 1 a2.txt | 2 b2.txt', s:screen())
+  call assert_equal(1, s:broken_calls)
+  call assert_equal(['TestBroken'], keys(keepingtabs#errors()))
+  call s:reset()
+endfunction
+
+function! Test_special() abort
+  call s:open(['a3.txt', 'b3.txt'])
+  " A window that is not a file: the tab of the last file stays selected.
+  call s:screen()
+  let selected = screenattr(1, 5)
+  new
+  setlocal buftype=nofile
+  call assert_equal(' 1 a3.txt | 2 b3.txt', s:screen())
+  call assert_equal(selected, screenattr(1, 5))
+  " Moving from it opens the file in the window of the files.
+  KeepingTabs next
+  call assert_equal(['b3.txt', 2], [bufname('%'), winnr()])
+  call assert_equal(2, winnr('$'))
+  only
+  tabnew
+  setlocal nobuflisted
+  call assert_match(' 1 a3\.txt | 2 b3\.txt \+tab 2/2$', s:screen())
+  tabclose
+endfunction
+
+function! Test_moves() abort
+  call s:open(['a4.txt', 'b4.txt', 'c4.txt'])
+  KeepingTabs next
+  call assert_equal('b4.txt', bufname('%'))
+  KeepingTabs next 2
+  call assert_equal('a4.txt', bufname('%'))
+  KeepingTabs previous
+  call assert_equal('c4.txt', bufname('%'))
+  KeepingTabs 2
+  call assert_equal('b4.txt', bufname('%'))
+  call assert_match('no tab 9', execute('KeepingTabs 9'))
+  call assert_match('unknown command', execute('KeepingTabs what'))
+  nmap gb <Plug>(keepingtabs-go)
+  nmap gn <Plug>(keepingtabs-next)
+  call feedkeys('3gb', 'tx')
+  call assert_equal('c4.txt', bufname('%'))
+  call feedkeys('2gn', 'tx')
+  call assert_equal('b4.txt', bufname('%'))
+  " Without 'hidden', a modified file stays, and the reason is told.
+  set nohidden
+  call setline(1, 'x')
+  call assert_match('E37.*set hidden', substitute(execute('KeepingTabs next'), '\n', ' ', 'g'))
+  call assert_equal('b4.txt', bufname('%'))
+  set hidden
+endfunction
+
+function! Test_close() abort
+  call s:open(['a5.txt', 'b5.txt', 'c5.txt'])
+  split
+  vsplit c5.txt
+  wincmd p
+  " The windows stay.
+  KeepingTabs close
+  call assert_equal(3, winnr('$'))
+  call assert_equal(' 1 b5.txt | 2 c5.txt', s:screen())
+  call assert_equal('b5.txt', bufname('%'))
+  call setline(1, 'x')
+  call assert_match('has changes', execute('KeepingTabs close'))
+  call assert_equal(1, buflisted('b5.txt'))
+  KeepingTabs! close
+  call assert_equal(' 1 c5.txt', s:screen())
+  KeepingTabs close 1
+  call assert_equal(3, winnr('$'))
+  call assert_equal(' 1 [No Name]', s:screen())
+  only
+endfunction
+
+function! TestRight() abort
+  return 'right%'
+endfunction
+
+function! Test_parts() abort
+  call s:open(['a6.txt'])
+  call s:set('parts', {'name': {'text': 'TestRight', 'group': 'Title'}, 'bad': {'text': 'NoSuch'}, 'worse': 3})
+  call assert_match('^ 1 a6\.txt \+right%$', s:screen())
+  call assert_equal(['NoSuch'], keys(keepingtabs#errors()))
+  call s:reset()
+endfunction
+
+function! Test_show() abort
+  call s:open(['a7.txt', 'b7.txt'])
+  call s:set('always', 0)
+  call assert_equal(2, &showtabline)
+  bwipeout b7.txt
+  call assert_equal(0, &showtabline)
+  badd b7.txt
+  call assert_equal(2, &showtabline)
+  " A menu that hides the line is left alone.
+  set showtabline=0
+  badd c7.txt
+  call assert_equal(0, &showtabline)
+  set showtabline=2
+  KeepingTabs
+  call assert_equal(['mine', 1], [&tabline, &showtabline])
+  KeepingTabs
+  call assert_equal(['%!keepingtabs#line()', 2], [&tabline, &showtabline])
+  call s:reset()
+  let names = map(copy(g:tuner_registry['vim-keeping-tabs'].options), 'v:val.on_change')
+  call assert_equal(repeat(['keepingtabs#refresh'], 7), names)
+endfunction
+
+function! Test_colorscheme() abort
+  for scheme in ['desert', 'default']
+    execute 'colorscheme' scheme
+    call assert_match('links to TabLineSel', execute('highlight KeepingTabsActive'), scheme)
+    let back = synIDattr(synIDtrans(hlID('TabLine')), 'reverse', 'cterm') ==# '1' ? 'fg' : 'bg'
+    call assert_equal(synIDattr(synIDtrans(hlID('TabLine')), back, 'cterm'),
+          \ synIDattr(hlID('KeepingTabsErrorOther'), 'bg', 'cterm'), scheme)
+    call assert_notequal(synIDattr(hlID('KeepingTabsErrorOther'), 'fg', 'cterm'),
+          \ synIDattr(hlID('KeepingTabsErrorOther'), 'bg', 'cterm'), scheme)
+  endfor
+endfunction
+
+function! Test_ascii() abort
+  for file in split(glob(s:root . '/{plugin,autoload,doc,test}/*.{vim,txt,sh}'), "\n")
+        \ + [s:root . '/README.md']
+    call assert_equal([], filter(readfile(file), 'v:val =~# "[^\\x01-\\x7e]"'), file)
+  endfor
+endfunction
+
+let s:failed = 0
+for s:name in ['Test_line', 'Test_names', 'Test_many', 'Test_problems', 'Test_special',
+      \ 'Test_moves', 'Test_close', 'Test_parts', 'Test_show', 'Test_colorscheme', 'Test_ascii']
+  let v:errors = []
+  try
+    call call(s:name, [])
+  catch
+    call add(v:errors, v:exception . ' @ ' . v:throwpoint)
+  endtry
+  if empty(v:errors)
+    call add(s:results, 'ok   ' . s:name)
+  else
+    let s:failed += 1
+    call add(s:results, 'FAIL ' . s:name)
+    call extend(s:results, map(copy(v:errors), '"     " . v:val'))
+  endif
+endfor
+call add(s:results, printf('%s -- Vim %d.%d', s:failed ? 'FAILED' : 'PASSED',
+      \ v:version / 100, v:version % 100))
+if $KEEPINGTABS_TEST_OUT !=# ''
+  call writefile(s:results, $KEEPINGTABS_TEST_OUT)
+endif
+if s:failed
+  cquit!
+endif
+qall!
