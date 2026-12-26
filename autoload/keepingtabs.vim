@@ -1,0 +1,483 @@
+" autoload/keepingtabs.vim - build the line of the tabs, and move between them
+"
+" A tab is a listed buffer. 'tabline' calls keepingtabs#line() each time Vim
+" draws it; s:update() asks for that when something changed that Vim does not
+" watch: a buffer added in the background, new errors...
+
+let s:save_cpo = &cpo
+set cpo&vim
+
+let s:on = 0
+let s:saved = {}
+" The value the plugin gave to 'showtabline'. Another one means that a menu
+" hides the line for a while: leave it.
+let s:showtabline = -1
+" The last file entered: its tab stays selected in a help or explorer window.
+let s:current = 0
+" The one before: a tool may open a window, then make it something else.
+let s:previous = 0
+" Index of the first tab shown, when there are too many.
+let s:first = 0
+let s:last = ''
+let s:broken = {}
+
+function! s:opt(name, default) abort
+  let value = get(g:, 'keepingtabs_' . a:name, a:default)
+  return type(value) == type(a:default) ? value : a:default
+endfunction
+
+function! s:error(text) abort
+  echohl WarningMsg
+  echo 'KeepingTabs: ' . a:text
+  echohl None
+endfunction
+
+" ------------------------------------------------------------------ colors
+
+" The [text, background] colors of a group, as they are seen.
+function! s:colors(group, mode) abort
+  let id = synIDtrans(hlID(a:group))
+  let mark = a:mode ==# 'gui' ? '#' : ''
+  let colors = [synIDattr(id, 'fg' . mark, a:mode), synIDattr(id, 'bg' . mark, a:mode)]
+  call map(colors, 'v:val =~# "^\\%(\\d\\+\\|#\\x\\{6}\\)$" ? v:val : ""')
+  return synIDattr(id, 'reverse', a:mode) ==# '1' ? reverse(colors) : colors
+endfunction
+
+" The tabs have the standard groups. The errors and warnings are written on
+" them in the color of the errors and warnings of the color scheme.
+function! s:highlights() abort
+  highlight default link KeepingTabsActive TabLineSel
+  highlight default link KeepingTabsOther  TabLine
+  highlight default link KeepingTabsFill   TabLineFill
+  highlight default link KeepingTabsMore   TabLine
+  for [name, source] in [['Error', 'ErrorMsg'], ['Warning', 'WarningMsg']]
+    for [suffix, base] in [['Active', 'TabLineSel'], ['Other', 'TabLine']]
+      let line = 'highlight default KeepingTabs' . name . suffix . ' term=bold cterm=bold gui=bold'
+      for mode in ['cterm', 'gui']
+        let [text, back] = s:colors(source, mode)
+        let under = s:colors(base, mode)[1]
+        " White on red: the color of the error is the red.
+        let color = name ==# 'Error' && back !=# '' ? back : text
+        let color = color ==# under ? text : color
+        let line .= color ==# '' ? '' : ' ' . mode . 'fg=' . color
+        let line .= under ==# '' ? '' : ' ' . mode . 'bg=' . under
+      endfor
+      execute line
+    endfor
+  endfor
+endfunction
+
+" --------------------------------------------------------------- on and off
+
+function! keepingtabs#start() abort
+  if s:opt('enabled', 1)
+    call s:enable()
+  endif
+endfunction
+
+function! s:enable() abort
+  if !s:on
+    let s:saved = {'tabline': &tabline, 'showtabline': &showtabline}
+    let s:on = 1
+  endif
+  let s:broken = {}
+  call s:highlights()
+  augroup keepingtabs
+    autocmd!
+    autocmd BufEnter,BufWinEnter,WinEnter * call s:enter()
+    autocmd BufAdd,BufFilePost,BufWritePost,VimResized * call s:update(0)
+    " The buffer is still there during these events.
+    autocmd BufDelete,BufWipeout * call s:update(str2nr(expand('<abuf>')))
+    " ":highlight clear" in a color scheme removes the default groups.
+    autocmd ColorScheme * call s:highlights()
+    autocmd OptionSet buftype,buflisted call s:update(0)
+    autocmd User LspkitDiagnostics,EyeConChanged call s:update(0)
+  augroup END
+  let &tabline = '%!keepingtabs#line()'
+  let &showtabline = s:wanted(0)
+  let s:showtabline = &showtabline
+  call s:enter()
+endfunction
+
+function! s:disable() abort
+  if s:on
+    let s:on = 0
+    autocmd! keepingtabs
+    let &tabline = s:saved.tabline
+    let &showtabline = s:saved.showtabline
+  endif
+endfunction
+
+" Take the options and g:keepingtabs_parts into account again.
+function! keepingtabs#refresh(...) abort
+  if s:opt('enabled', 1)
+    call s:enable()
+    call keepingtabs#redraw()
+  else
+    call s:disable()
+  endif
+endfunction
+
+" For the plugins that show something at the right of the line.
+function! keepingtabs#redraw() abort
+  if s:on && &tabline ==# '%!keepingtabs#line()'
+    " Vim 8.0 has no command to draw this line again.
+    let &tabline = &tabline
+  endif
+endfunction
+
+function! s:wanted(gone) abort
+  return s:opt('always', 1) || len(keepingtabs#files(a:gone)) > 1 || tabpagenr('$') > 1 ? 2 : 0
+endfunction
+
+function! s:enter() abort
+  let buffer = bufnr('%')
+  if buffer != s:current && s:is_file(buffer)
+    let s:previous = s:active()
+    let s:current = buffer
+  endif
+  call s:update(0)
+endfunction
+
+" The buffer whose tab is selected, 0: none.
+function! s:active() abort
+  return s:is_file(s:current) ? s:current : s:is_file(s:previous) ? s:previous : 0
+endfunction
+
+function! s:update(gone) abort
+  if &showtabline == s:showtabline
+    let wanted = s:wanted(a:gone)
+    if wanted != &showtabline
+      let &showtabline = wanted
+      let s:showtabline = wanted
+    endif
+  endif
+  " keepingtabs#line() changes s:last.
+  let before = s:last
+  if a:gone || keepingtabs#line() !=# before
+    call keepingtabs#redraw()
+  endif
+endfunction
+
+" --------------------------------------------------------------------- tabs
+
+function! s:is_file(buffer) abort
+  return buflisted(a:buffer)
+        \ && index(['help', 'quickfix', 'nofile'], getbufvar(a:buffer, '&buftype')) < 0
+endfunction
+
+" The numbers of the buffers that have a tab, in order; not the buffer {1}.
+function! keepingtabs#files(...) abort
+  let gone = a:0 ? a:1 : 0
+  return filter(range(1, bufnr('$')), 'v:val != gone && s:is_file(v:val)')
+endfunction
+
+" [errors, warnings] of a buffer.
+function! s:problems(buffer) abort
+  if !s:opt('problems', 1)
+    return [0, 0]
+  endif
+  let source = get(g:, 'keepingtabs_source', '')
+  if type(source) != type('') || source ==# ''
+    let source = get(g:, 'loaded_lspkit', 0) ? 'lspkit#diag#count' : ''
+  endif
+  if source ==# '' || has_key(s:broken, source)
+    return [0, 0]
+  endif
+  try
+    let found = call(source, [a:buffer])
+    return [found[0] + 0, found[1] + 0]
+  catch
+    " Not at each redraw: until the next keepingtabs#refresh().
+    let s:broken[source] = v:exception
+    return [0, 0]
+  endtry
+endfunction
+
+" The name of each buffer. Files with the same name have their folder too, as
+" many as needed: {number: name}.
+function! s:names(files) abort
+  let names = {}
+  let paths = {}
+  for nr in a:files
+    let name = bufname(nr)
+    let names[nr] = name ==# '' ? '[No Name]' : fnamemodify(name, ':t')
+    let names[nr] = names[nr] ==# '' ? name : names[nr]
+    if name !=# ''
+      let paths[nr] = split(fnamemodify(name, ':p'), '[/\\]')
+    endif
+  endfor
+  for depth in range(2, 6)
+    let same = {}
+    for nr in keys(paths)
+      let same[names[nr]] = get(same, names[nr], 0) + 1
+    endfor
+    let changed = 0
+    for nr in keys(paths)
+      if same[names[nr]] > 1 && len(paths[nr]) >= depth
+        let names[nr] = join(paths[nr][-depth :], '/')
+        let changed = 1
+      endif
+    endfor
+    if !changed
+      break
+    endif
+  endfor
+  return names
+endfunction
+
+function! s:width(text) abort
+  return a:text =~# '[^\x20-\x7e]' ? strdisplaywidth(a:text) : strlen(a:text)
+endfunction
+
+" The end of {text} matters more: it has the extension.
+function! s:cut(text, limit) abort
+  let text = a:text
+  if a:limit <= 0 || s:width(text) <= a:limit
+    return text
+  endif
+  while text !=# '' && s:width(text) > a:limit - 2
+    let text = substitute(text, '^.', '', '')
+  endwhile
+  return '..' . text
+endfunction
+
+" {'text', 'errors', 'warnings', 'width', 'active'} for each tab.
+function! s:tabs() abort
+  let files = keepingtabs#files()
+  let names = s:names(files)
+  let icons = s:opt('icon', 1) && get(g:, 'loaded_eyecon', 0)
+  let limit = s:opt('length', 30)
+  let active = s:active()
+  let tabs = []
+  let i = 0
+  for nr in files
+    let i += 1
+    let icon = icons ? eyecon#buffer(nr) : ''
+    let [errors, warnings] = s:problems(nr)
+    let tab = {'active': nr == active,
+          \ 'text': (s:opt('numbers', 1) ? i . ' ' : '') . (icon ==# '' ? '' : icon . ' ')
+          \   . s:cut(strtrans(names[nr]), limit) . (getbufvar(nr, '&modified') ? '*' : ''),
+          \ 'errors': errors ? ' E' . errors : '', 'warnings': warnings ? ' W' . warnings : ''}
+    let tab.width = s:width(tab.text . tab.errors . tab.warnings) + 2
+    call add(tabs, tab)
+  endfor
+  return tabs
+endfunction
+
+function! s:escape(text) abort
+  return substitute(a:text, '%', '%%', 'g')
+endfunction
+
+" The right of the line: the parts of other plugins, then the tab page.
+function! s:right() abort
+  let line = ''
+  let width = 0
+  let parts = get(g:, 'keepingtabs_parts', {})
+  for name in type(parts) == type({}) ? sort(keys(parts))[0 : 7] : []
+    let part = parts[name]
+    if type(part) != type({}) || type(get(part, 'text', 0)) != type('') || has_key(s:broken, part.text)
+      continue
+    endif
+    try
+      let text = strtrans(call(part.text, []))
+    catch
+      let s:broken[part.text] = v:exception
+      continue
+    endtry
+    if text !=# ''
+      let group = matchstr(get(part, 'group', ''), '^\w\+$')
+      let line .= '%#' . (group ==# '' ? 'KeepingTabsOther' : group) . '# ' . s:escape(text) . ' '
+      let width += s:width(text) + 2
+    endif
+  endfor
+  if tabpagenr('$') > 1
+    let text = ' tab ' . tabpagenr() . '/' . tabpagenr('$') . ' '
+    let line .= '%#KeepingTabsMore#' . text
+    let width += strlen(text)
+  endif
+  return [line, width]
+endfunction
+
+function! keepingtabs#errors() abort
+  return copy(s:broken)
+endfunction
+
+" The value of 'tabline'.
+function! keepingtabs#line() abort
+  let tabs = s:tabs()
+  let [right, taken] = s:right()
+  if taken > &columns / 2
+    let [right, taken] = ['', 0]
+  endif
+  let room = &columns - taken
+  let mark = s:opt('separator', '|')
+  let gap = s:width(mark)
+  let active = index(map(copy(tabs), 'v:val.active'), 1)
+  let count_ = len(tabs)
+
+  " Which tabs: all of them, or those around the active one. "<3" and "4>"
+  " tell how many are left out.
+  let first = 0
+  let last = count_ - 1
+  if s:total(tabs, 0, last, gap) > room
+    let room -= 2 * (strlen(count_) + 3)
+    let first = max([0, min([s:first, count_ - 1])])
+    if active >= 0 && active < first
+      let first = active
+    endif
+    while active > first && s:total(tabs, first, active, gap) > room
+      let first += 1
+    endwhile
+    let last = max([first, active])
+    while last < count_ - 1 && s:total(tabs, first, last + 1, gap) <= room
+      let last += 1
+    endwhile
+    while first > 0 && s:total(tabs, first - 1, last, gap) <= room
+      let first -= 1
+    endwhile
+  endif
+  let s:first = first
+
+  let line = first > 0 ? '%#KeepingTabsMore# <' . first . ' ' : ''
+  " Vim 8.0 accepts 80 items: without colors for the errors past a limit.
+  let items = 0
+  for i in range(first, last)
+    let tab = tabs[i]
+    let group = tab.active ? 'Active' : 'Other'
+    if i > first
+      let line .= '%#KeepingTabsOther#' . s:escape(mark)
+    endif
+    let text = tab.text
+    if tab.width > room
+      " Only on a very narrow screen: the name matters more.
+      let text = s:cut(text, max([room - 2, 3]))
+      let [tab.errors, tab.warnings] = ['', '']
+    endif
+    let line .= '%#KeepingTabs' . group . '# ' . s:escape(text)
+    let items += 6
+    for [text, name] in [[tab.errors, 'Error'], [tab.warnings, 'Warning']]
+      if text !=# ''
+        let line .= (items < 60 ? '%#KeepingTabs' . name . group . '#' : '') . text
+      endif
+    endfor
+    let line .= '%#KeepingTabs' . group . '# '
+  endfor
+  if last < count_ - 1
+    let line .= '%#KeepingTabsMore# ' . (count_ - 1 - last) . '> '
+  endif
+  let s:last = line . '%#KeepingTabsFill#%=' . right
+  return s:last
+endfunction
+
+function! s:total(tabs, first, last, gap) abort
+  let total = (a:last - a:first) * a:gap
+  for tab in a:last < a:first ? [] : a:tabs[a:first : a:last]
+    let total += tab.width
+  endfor
+  return total
+endfunction
+
+" -------------------------------------------------------------------- moves
+
+" :KeepingTabs [next|previous|close [N]|N]
+function! keepingtabs#command(bang, ...) abort
+  let what = a:0 ? a:1 : ''
+  let number = a:0 > 1 ? str2nr(a:2) : 0
+  if what ==# ''
+    let g:keepingtabs_enabled = !s:on
+    call keepingtabs#refresh()
+  elseif what =~# '^\d\+$'
+    call keepingtabs#go(str2nr(what))
+  elseif what ==# 'next' || what ==# 'previous'
+    call keepingtabs#move((what ==# 'next' ? 1 : -1) * max([1, number]))
+  elseif what ==# 'close'
+    call keepingtabs#close(number, a:bang)
+  else
+    call s:error('unknown command "' . what . '" (next, previous, close or a number)')
+  endif
+endfunction
+
+" Go to a window that shows a file: not in the help nor in an explorer.
+function! s:file_window() abort
+  if s:is_file(bufnr('%')) || &buftype ==# ''
+    return 1
+  endif
+  for nr in [winnr('#')] + range(1, winnr('$'))
+    if nr > 0 && getbufvar(winbufnr(nr), '&buftype') ==# '' && !getwinvar(nr, '&previewwindow')
+      execute nr . 'wincmd w'
+      return 1
+    endif
+  endfor
+  call s:error('no window with a file')
+  return 0
+endfunction
+
+function! s:show(buffer) abort
+  if a:buffer == bufnr('%') || !s:file_window()
+    return
+  endif
+  try
+    execute 'buffer ' . a:buffer
+  catch
+    call s:error(substitute(v:exception, '^Vim\%((\a\+)\)\=:', '', '')
+          \ . (v:exception =~# ':E37:' ? ' -- or :set hidden' : ''))
+  endtry
+endfunction
+
+" Show the file of tab {number}.
+function! keepingtabs#go(number) abort
+  let files = keepingtabs#files()
+  if a:number < 1 || a:number > len(files)
+    return s:error('no tab ' . a:number)
+  endif
+  call s:show(files[a:number - 1])
+endfunction
+
+" Show the file {delta} tabs further; after the last one comes the first.
+function! keepingtabs#move(delta) abort
+  let files = keepingtabs#files()
+  if !empty(files)
+    let at = index(files, s:active())
+    let target = (at < 0 ? 0 : at + a:delta) % len(files)
+    call s:show(files[target < 0 ? target + len(files) : target])
+  endif
+endfunction
+
+" Close tab {number} (0: the current one). Its windows stay, with the file of
+" the next tab. {force}: lose the changes.
+function! keepingtabs#close(number, force) abort
+  let files = keepingtabs#files()
+  if a:number < 0 || a:number > len(files) || (a:number == 0 && !s:active())
+    return s:error(a:number ? 'no tab ' . a:number : 'no file to close')
+  endif
+  let buffer = a:number ? files[a:number - 1] : s:active()
+  if getbufvar(buffer, '&modified') && !a:force
+    return s:error('the file has changes (:KeepingTabs! close to lose them)')
+  endif
+  let at = index(files, buffer)
+  let other = len(files) == 1 ? 0 : files[at + 1 < len(files) ? at + 1 : at - 1]
+  let origin = win_getid()
+  try
+    for window in win_findbuf(buffer)
+      call win_gotoid(window)
+      if other
+        execute 'buffer! ' . other
+      else
+        enew!
+        let other = bufnr('%')
+      endif
+    endfor
+    call win_gotoid(origin)
+    " An empty buffer without a name is used again by :enew.
+    if other != buffer && buflisted(buffer)
+      execute 'bdelete' . (a:force ? '!' : '') . ' ' . buffer
+    endif
+  catch
+    call win_gotoid(origin)
+    call s:error(substitute(v:exception, '^Vim\%((\a\+)\)\=:', '', ''))
+  endtry
+endfunction
+
+let &cpo = s:save_cpo
+unlet s:save_cpo
