@@ -27,6 +27,12 @@ let s:spans = []
 " The keys mapped by the plugin, and if it added "n" to 'mouse'.
 let s:mapped = []
 let s:mouse = 0
+" The abbreviations of the command line, and if the plugin set 'hidden'.
+let s:abbreviated = []
+let s:hidden = 0
+" 1 while the keys go to the tabs, and what went wrong there.
+let s:focus = 0
+let s:message = ''
 " The click that keepingtabs#locate() has to read again.
 let s:click = ''
 
@@ -36,6 +42,10 @@ function! s:opt(name, default) abort
 endfunction
 
 function! s:error(text) abort
+  if s:focus
+    let s:message = a:text
+    return
+  endif
   echohl WarningMsg
   echo 'KeepingTabs: ' . a:text
   echohl None
@@ -60,6 +70,7 @@ function! s:highlights() abort
   highlight default link KeepingTabsFill   TabLineFill
   highlight default link KeepingTabsMore   TabLine
   highlight default link KeepingTabsName   Search
+  highlight default link KeepingTabsFocus  IncSearch
   for [name, source] in [['Error', 'ErrorMsg'], ['Warning', 'WarningMsg']]
     for [suffix, base] in [['Active', 'TabLineSel'], ['Other', 'TabLine']]
       let line = 'highlight default KeepingTabs' . name . suffix . ' term=bold cterm=bold gui=bold'
@@ -494,11 +505,12 @@ function! keepingtabs#line() abort
     endif
     call add(s:spans, [column, column + tab.width - 1, tab.buffer])
     let column += tab.width
+    let group = tab.active && s:focus ? 'Focus' : group
     let line .= '%#KeepingTabs' . group . '# ' . s:escape(text)
     let items += 6
     for [text, name] in [[tab.errors, 'Error'], [tab.warnings, 'Warning']]
       if text !=# ''
-        let line .= (items < 60 ? '%#KeepingTabs' . name . group . '#' : '') . text
+        let line .= (items < 60 && group !=# 'Focus' ? '%#KeepingTabs' . name . group . '#' : '') . text
       endif
     endfor
     let line .= '%#KeepingTabs' . group . '# '
@@ -538,6 +550,23 @@ function! s:map() abort
       let maps[digit] = 'keepingtabs#digit(' . digit . ')'
     endfor
   endif
+  if s:opt('focus', 1)
+    for key in ['<Up>', 'k', '<C-k>']
+      let maps['<C-w>' . key] = 'keepingtabs#up("\<lt>C-w>' . substitute(key, '<', '\\<lt>', '') . '")'
+    endfor
+  endif
+  if s:opt('hidden', 1) && !&hidden
+    set hidden
+    let s:hidden = 1
+  endif
+  if s:opt('quit', 1)
+    for [key, command] in items({'q': 'quit', 'quit': 'quit', 'wq': 'wq', 'x': 'x', 'xit': 'x'})
+      if maparg(key, 'c', 1) ==# ''
+        execute 'cnoreabbrev <expr> ' . key . ' keepingtabs#abbreviation(' . string(key) . ', ' . string(command) . ')'
+        call add(s:abbreviated, key)
+      endif
+    endfor
+  endif
   for [key, call] in items(maps)
     " The mappings of the user stay.
     if maparg(key, 'n') ==# ''
@@ -554,6 +583,16 @@ function! s:unmap() abort
     endif
   endfor
   let s:mapped = []
+  for key in s:abbreviated
+    if maparg(key, 'c', 1) =~# '^keepingtabs#'
+      execute 'silent! cunabbrev ' . key
+    endif
+  endfor
+  let s:abbreviated = []
+  if s:hidden
+    set nohidden
+    let s:hidden = 0
+  endif
   if s:mouse
     set mouse-=n
     let s:mouse = 0
@@ -662,9 +701,11 @@ endfunction
 
 " -------------------------------------------------------------------- moves
 
-" :KeepingTabs [next|previous|close [N]|name|N]
+" :KeepingTabs [next|previous|new [file]|close [N]|focus|quit|wq|x|name|N]
 function! keepingtabs#command(bang, ...) abort
-  let what = a:0 ? a:1 : ''
+  let what = a:0 ? substitute(a:1, '!$', '', '') : ''
+  " ":q!" becomes ":KeepingTabs quit!".
+  let bang = a:bang || (a:0 && a:1 =~# '!$')
   let number = a:0 > 1 ? str2nr(a:2) : 0
   if what ==# ''
     let g:keepingtabs_enabled = !s:opt('enabled', 1)
@@ -682,9 +723,15 @@ function! keepingtabs#command(bang, ...) abort
   elseif what ==# 'next' || what ==# 'previous'
     call keepingtabs#move((what ==# 'next' ? 1 : -1) * max([1, number]))
   elseif what ==# 'close'
-    call keepingtabs#close(number, a:bang)
+    call keepingtabs#close(number, bang)
+  elseif what ==# 'new'
+    call keepingtabs#new(join(a:000[1 :], ' '))
+  elseif what ==# 'focus'
+    call keepingtabs#focus()
+  elseif what =~# '^\%(quit\|wq\|x\)$'
+    call s:quit(what, bang)
   else
-    call s:error('unknown command "' . what . '" (next, previous, close, name or a number)')
+    call s:error('unknown command "' . what . '" (next, previous, new, close, focus, quit, name or a number)')
   endif
 endfunction
 
@@ -768,6 +815,193 @@ function! keepingtabs#close(number, force) abort
     call win_gotoid(origin)
     call s:error(substitute(v:exception, '^Vim\%((\a\+)\)\=:', '', ''))
   endtry
+endfunction
+
+" Open {file} in a new tab, '' for an empty one.
+function! keepingtabs#new(file) abort
+  if !s:file_window()
+    return
+  endif
+  try
+    if a:file !=# ''
+      execute 'edit ' . fnameescape(expand(a:file))
+    elseif bufname('%') ==# '' && !&modified && line('$') == 1 && getline(1) ==# ''
+      call s:error('this tab is already empty')
+    else
+      enew
+    endif
+  catch
+    call s:failed()
+  endtry
+endfunction
+
+" Show the last error of Vim, without the name of the command.
+function! s:failed() abort
+  call s:error(substitute(v:exception, '^Vim\%((\a\+)\)\=:', '', ''))
+endfunction
+
+" ------------------------------------------------------------------ quitting
+
+" What "q", "wq"... become when they are the whole command line.
+function! keepingtabs#abbreviation(key, command) abort
+  return getcmdtype() ==# ':' && getcmdline() ==# a:key && getcmdwintype() ==# ''
+        \ ? 'KeepingTabs ' . a:command : a:key
+endfunction
+
+" The windows of this tab page that show a file.
+function! s:file_windows() abort
+  return filter(range(1, winnr('$')), 's:is_file(winbufnr(v:val)) && !getwinvar(v:val, "&previewwindow")')
+endfunction
+
+" ":quit", ":wq" or ":x" of Vim, but the last window with a file stays while
+" there are other tabs: only the current one is closed.
+function! s:quit(what, force) abort
+  let bang = a:force ? '!' : ''
+  let others = len(keepingtabs#files()) > 1
+  try
+    if a:what !=# 'quit' && &buftype ==# ''
+      execute (a:what ==# 'x' ? 'update' : 'write') . bang
+    endif
+    if tabpagenr('$') == 1 && s:file_windows() == [winnr()]
+      " With 'hidden', Vim would leave an explorer alone on the screen.
+      if &modified && !a:force
+        return s:error('the file has changes (:w to write them, :q! to lose them)')
+      elseif others
+        return keepingtabs#close(0, a:force)
+      endif
+    endif
+    try
+      execute 'quit' . bang
+    catch /:E173:/
+      " "1 more file to edit": not when its tab was closed.
+      if others
+        throw substitute(v:exception, '^Vim\%((\a\+)\)\=:', '', '')
+      endif
+      execute 'quit' . bang
+    endtry
+  catch
+    call s:failed()
+  endtry
+endfunction
+
+" ------------------------------------------------------- keys in the tabs
+
+" CTRL-W and Up: the keys to run. At the top, the next window is the tabs.
+function! keepingtabs#up(keys) abort
+  if v:count || !s:shown()
+    return a:keys
+  endif
+  return ":\<C-u>call keepingtabs#window_up()\<CR>"
+endfunction
+
+function! keepingtabs#window_up() abort
+  let window = winnr()
+  wincmd k
+  if winnr() == window
+    call keepingtabs#focus()
+  endif
+endfunction
+
+" A key as text: 'a', "\<Up>"... '' for the events that are not keys.
+function! s:key() abort
+  let key = getchar()
+  return type(key) == type(0) ? nr2char(key) : key
+endfunction
+
+" The keys go to the tabs, until <CR>, <Down> or <Esc>.
+function! keepingtabs#focus() abort
+  if !s:shown()
+    return s:error('the tabs are not shown')
+  endif
+  if s:focus
+    return
+  endif
+  let after = ''
+  let s:focus = 1
+  let s:message = ''
+  try
+    while 1
+      call keepingtabs#redraw()
+      redraw
+      call s:hint(s:message !=# '' ? s:message
+            \ : 'TABS  Left/Right: move  a: add  n: empty  x: close  Enter: back')
+      let s:message = ''
+      let key = s:key()
+      if key ==# "\<Left>" || key ==# 'h' || key ==# "\<S-Tab>"
+        call keepingtabs#move(-1)
+      elseif key ==# "\<Right>" || key ==# 'l' || key ==# "\<Tab>"
+        call keepingtabs#move(1)
+      elseif key ==# "\<Home>" || key ==# "\<End>"
+        call keepingtabs#go(key ==# "\<Home>" ? 1 : len(keepingtabs#files()))
+      elseif key =~# '^[1-9]$'
+        call keepingtabs#go(str2nr(key))
+      elseif key ==# 'a' || key ==# '+'
+        redraw
+        echo ''
+        let file = input('New tab, file: ', '', 'file')
+        if file !=# ''
+          call keepingtabs#new(file)
+        endif
+      elseif key ==# 'n'
+        call keepingtabs#new('')
+      elseif key ==# 'x' || key ==# 'd' || key ==# "\<Del>"
+        call s:close_asked()
+      elseif key ==# "\<CR>" || key ==# "\<Down>" || key ==# 'j'
+        call s:file_window()
+        break
+      elseif key ==# "\<Esc>" || key ==# 'q' || key ==# "\<C-c>"
+        break
+      elseif key ==# "\<C-w>"
+        " CTRL-W and Down goes back too.
+        if index(["\<Up>", 'k', "\<C-k>"], s:key()) < 0
+          break
+        endif
+      elseif key ==# ':' || index(["\<LeftMouse>", "\<2-LeftMouse>"], key) >= 0
+        let after = key
+        break
+      endif
+    endwhile
+  catch /^Vim:Interrupt$/
+  finally
+    let s:focus = 0
+    call keepingtabs#redraw()
+    redraw
+    echo ''
+  endtry
+  if s:message !=# ''
+    call s:error(s:message)
+  elseif after !=# ''
+    call feedkeys(after, 't')
+  endif
+endfunction
+
+" One line at the bottom, never longer than the screen.
+function! s:hint(text) abort
+  echohl ModeMsg
+  echo strpart(a:text, 0, &columns - 12)
+  echohl None
+endfunction
+
+" Close the current tab; when it has changes, ask what to do with them.
+function! s:close_asked() abort
+  let buffer = s:active()
+  if !buffer || !getbufvar(buffer, '&modified')
+    return keepingtabs#close(0, 0)
+  endif
+  redraw
+  call s:hint('It has changes. w: write and close  x: close and lose them  other key: keep')
+  let key = s:key()
+  if key ==# 'x'
+    call keepingtabs#close(0, 1)
+  elseif key ==# 'w' && s:file_window()
+    try
+      call keepingtabs#show(buffer)
+      write
+      call keepingtabs#close(0, 0)
+    catch
+      call s:failed()
+    endtry
+  endif
 endfunction
 
 let &cpo = s:save_cpo

@@ -217,6 +217,150 @@ function! Test_close() abort
   only
 endfunction
 
+" Keys typed in the tabs; the last one leaves them.
+function! s:tabs(keys) abort
+  call feedkeys(a:keys, 't')
+  call keepingtabs#focus()
+endfunction
+
+function! Test_new() abort
+  call s:open(['a6.txt', 'b6.txt'])
+  KeepingTabs new c6.txt
+  call assert_equal(' 1 a6.txt | 2 b6.txt | 3 c6.txt', s:screen())
+  KeepingTabs new
+  call assert_equal(' 1 a6.txt | 2 b6.txt | 3 c6.txt | 4 [No Name]', s:screen())
+  call assert_match('already empty', execute('KeepingTabs new'))
+  call assert_equal(4, len(keepingtabs#files()))
+endfunction
+
+function! Test_hidden() abort
+  " The tests need 'hidden': it is not the plugin that sets it.
+  set nohidden
+  call s:reset()
+  call assert_equal(1, &hidden)
+  call s:open(['a7.txt', 'b7.txt'])
+  call setline(1, 'changed')
+  KeepingTabs 2
+  call assert_equal('b7.txt', bufname('%'))
+  call assert_equal(' 1 a7.txt* | 2 b7.txt', s:screen())
+  KeepingTabs 1
+  call assert_equal('changed', getline(1))
+  set nomodified
+  call s:set('hidden', 0)
+  call assert_equal(0, &hidden)
+  set hidden
+  call s:set('hidden', 1)
+  call s:set('enabled', 0)
+  call assert_equal(1, &hidden)
+  call s:reset()
+endfunction
+
+function! Test_quit() abort
+  call s:open(['a8.txt', 'b8.txt', 'c8.txt'])
+  " In a script, Vim expands the abbreviations of the first keys only.
+  call feedkeys(":q\<CR>", 'tx')
+  call assert_equal(' 1 b8.txt | 2 c8.txt', s:screen())
+  " A window more: it is the window that closes.
+  split
+  KeepingTabs quit
+  call assert_equal([1, 2], [winnr('$'), len(keepingtabs#files())])
+  " An explorer does not count.
+  topleft vnew
+  setlocal buftype=nofile nobuflisted
+  wincmd p
+  call setline(1, 'x')
+  call assert_match('has changes', execute('KeepingTabs quit'))
+  call assert_equal(' 1 b8.txt* | 2 c8.txt', s:screen())
+  KeepingTabs quit!
+  call assert_equal([2, ' 1 c8.txt'], [winnr('$'), s:screen()])
+  only
+  " Written, then closed.
+  let file = tempname()
+  execute 'edit' file
+  call setline(1, 'written')
+  KeepingTabs wq
+  call assert_equal([['written'], ' 1 c8.txt'], [readfile(file), s:screen()])
+  execute 'edit' file
+  call setline(1, 'again')
+  KeepingTabs x
+  call assert_equal([['again'], ' 1 c8.txt'], [readfile(file), s:screen()])
+  call delete(file)
+  " Only a command of its own.
+  let g:keys = ''
+  call feedkeys(":let g:keys = 'q x'\<CR>", 'tx')
+  call assert_equal('q x', g:keys)
+  " The last file, with an explorer: it stays while it has changes.
+  topleft vnew
+  setlocal buftype=nofile nobuflisted
+  wincmd p
+  call setline(1, 'x')
+  call assert_match('has changes', execute('KeepingTabs quit'))
+  call assert_equal(2, winnr('$'))
+  set nomodified
+  only
+  call s:set('quit', 0)
+  call assert_equal('', maparg('q', 'c', 1))
+  cnoreabbrev q mine
+  call s:set('quit', 1)
+  call assert_equal('mine', maparg('q', 'c', 1))
+  cunabbrev q
+  call s:reset()
+endfunction
+
+function! Test_focus() abort
+  call s:open(['a9.txt', 'b9.txt', 'c9.txt'])
+  call s:tabs("\<Right>l\<CR>")
+  call assert_equal('c9.txt', bufname('%'))
+  call s:tabs("\<Right>\<Down>")
+  call assert_equal('a9.txt', bufname('%'))
+  call s:tabs("2\<Esc>")
+  call assert_equal('b9.txt', bufname('%'))
+  " Add and close.
+  call s:tabs("ad9.txt\<CR>\<CR>")
+  call assert_equal(' 1 a9.txt | 2 b9.txt | 3 c9.txt | 4 d9.txt', s:screen())
+  call s:tabs("a\<Esc>\<Home>x\<CR>")
+  call assert_equal(' 1 b9.txt | 2 c9.txt | 3 d9.txt', s:screen())
+  call s:tabs("nn\<CR>")
+  call assert_equal(4, len(keepingtabs#files()))
+  call s:tabs("xx\<CR>")
+  call assert_equal(' 1 b9.txt | 2 c9.txt', s:screen())
+  " Changes are not lost without asking.
+  call setline(1, 'x')
+  let changed = bufnr('%')
+  call s:tabs("x\<Esc>\<CR>")
+  call assert_equal([1, 1], [buflisted(changed), &modified])
+  call s:tabs("xx\<CR>")
+  call assert_equal(0, buflisted(changed))
+  let file = tempname()
+  execute 'edit' file
+  call setline(1, 'kept')
+  call s:tabs("xw\<CR>")
+  call assert_equal([['kept'], 0], [readfile(file), buflisted(file)])
+  call delete(file)
+  " The colors come back.
+  call s:screen()
+  call assert_notmatch('Focus', keepingtabs#line())
+  call s:open(['a9.txt', 'b9.txt'])
+endfunction
+
+function! Test_up() abort
+  call s:open(['e1.txt', 'e2.txt'])
+  call assert_match('up(', maparg('<C-w><Up>', 'n'))
+  split
+  wincmd j
+  " The window above first, then the tabs.
+  call feedkeys("\<C-w>\<Up>", 'tx')
+  call assert_equal([1, 'e1.txt'], [winnr(), bufname('%')])
+  call feedkeys("\<C-w>\<Up>\<Right>\<CR>", 'tx')
+  call assert_equal([1, 'e2.txt'], [winnr(), bufname('%')])
+  call feedkeys("\<C-w>k\<Left>\<C-w>\<Down>", 'tx')
+  call assert_equal([1, 'e1.txt'], [winnr(), bufname('%')])
+  only
+  call s:set('focus', 0)
+  call assert_equal('', maparg('<C-w><Up>', 'n'))
+  call s:reset()
+endfunction
+
 function! TestRight() abort
   return 'right%'
 endfunction
@@ -340,7 +484,7 @@ function! Test_show() abort
   call assert_equal(['%!keepingtabs#line()', 2], [&tabline, &showtabline])
   call s:reset()
   let names = filter(map(copy(g:tuner_registry['vim-keeping-tabs'].options), 'get(v:val, "on_change", "")'), 'v:val !=# ""')
-  call assert_equal(repeat(['keepingtabs#refresh'], 12), names)
+  call assert_equal(repeat(['keepingtabs#refresh'], 15), names)
 endfunction
 
 " :Tuner hides the line, then sets 'showtabline' as it was before.
@@ -492,7 +636,8 @@ endfunction
 
 let s:failed = 0
 for s:name in ['Test_line', 'Test_names', 'Test_many', 'Test_problems', 'Test_special',
-      \ 'Test_moves', 'Test_close', 'Test_parts', 'Test_name', 'Test_name_alone', 'Test_tuner', 'Test_show', 'Test_menu', 'Test_digits',
+      \ 'Test_moves', 'Test_close', 'Test_new', 'Test_hidden', 'Test_quit', 'Test_focus', 'Test_up',
+      \ 'Test_parts', 'Test_name', 'Test_name_alone', 'Test_tuner', 'Test_show', 'Test_menu', 'Test_digits',
       \ 'Test_mouse', 'Test_colorscheme', 'Test_french', 'Test_ascii']
   let v:errors = []
   try
