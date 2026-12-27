@@ -18,7 +18,10 @@ current one highlighted** at the top right. For every Vim from 8.0 on.
   each side.
 - **Click on a tab, or type its number**: `3` goes to tab 3, and `3dd` still
   deletes three lines.
-- **Closing a tab keeps your windows** as they are.
+- **From the keyboard**: `CTRL-W` and `Up` goes to the tabs, where the arrows
+  move, `a` adds a file and `x` closes one.
+- **No need to save** before you go to another tab: the changes stay there.
+- **`:q` closes one tab**, not Vim, and your windows stay as they are.
 - **The name always in the same place**, whatever the windows below. It works
   without the tabs too.
 - **Errors and warnings** from
@@ -113,8 +116,26 @@ The tabs are there at once. In Normal mode:
 - **type its number**: `3`, or `12`. Counts such as `3dd` and `12G` work as
   usual: the plugin waits 0.4 second to see if a command follows.
 
+- **`CTRL-W` and `Up`**, from a window at the top, to use the tabs with the
+  keyboard:
+
+| Key | Effect |
+| --- | --- |
+| `Left`, `Right`, `1` to `9` | go to a tab |
+| `a` | add a tab: type the name of a file, `Tab` completes it |
+| `n` | add an empty tab |
+| `x` | close the tab; it asks first if there are changes |
+| `Enter` or `Down` | back to the file |
+
+![the keys](assets/focus.png)
+
+With several tabs, `:q` closes the current one only, `:q!` loses its changes,
+`:wq` and `:x` write it first. On the last tab they leave Vim, and `:qa` always
+does.
+
 | Command | Effect |
 | --- | --- |
+| `:KeepingTabs new notes.md` | open a file in a new tab |
 | `:KeepingTabs 3` | go to tab 3 |
 | `:KeepingTabs next`, `:KeepingTabs previous` | go to the tab beside |
 | `:KeepingTabs close` | close the current tab, `close 3` for tab 3 |
@@ -150,6 +171,9 @@ let g:keepingtabs_problems = 1       " E2 W1
 let g:keepingtabs_click = 1          " a click on a tab goes to it
 let g:keepingtabs_keys = 1           " 3 goes to tab 3
 let g:keepingtabs_delay = 400        " milliseconds to wait for the dd of 3dd
+let g:keepingtabs_focus = 1          " CTRL-W and Up goes to the tabs
+let g:keepingtabs_hidden = 1         " leave a file without saving it
+let g:keepingtabs_quit = 1           " :q closes one tab
 let g:keepingtabs_length = 30        " longest name, 0: no limit
 let g:keepingtabs_separator = '|'
 let g:keepingtabs_name = 1           " the name at the top right

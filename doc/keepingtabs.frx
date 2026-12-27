@@ -50,13 +50,31 @@ plugins n'ont pas d'onglet : celui du dernier fichier reste selectionne.
                         Avancer ou reculer d'un onglet, ou de [N] onglets.
                         Apres le dernier vient le premier.
 
+:KeepingTabs new [file] Ouvrir un fichier dans un nouvel onglet, ou un onglet
+                        vide.
+
 :KeepingTabs[!] close [N]
                         Fermer l'onglet courant, ou l'onglet [N]. Les fenetres
                         restent ouvertes et montrent le fichier suivant. Avec
                         [!], les changements non ecrits sont perdus.
 
+:KeepingTabs focus      Aller dans les onglets, voir |keepingtabs-focus|.
+
 Depuis une fenetre d'aide ou d'explorateur, le fichier s'ouvre dans une
 fenetre qui a un fichier.
+
+                                                            *keepingtabs-quit*
+Avec plusieurs onglets, ces commandes ferment seulement l'onglet courant. Sur
+le dernier, elles quittent Vim, comme d'habitude :
+
+    :q          fermer l'onglet ; refuse s'il a des changements
+    :q!         le fermer et perdre ses changements
+    :wq  :x     l'ecrire, puis le fermer
+
+Quand le fichier est dans une fenetre parmi plusieurs, elles ferment la
+fenetre, comme Vim. ":qa" quitte toujours Vim. La ligne de commande montre ce
+qu'elles deviennent, par exemple ":KeepingTabs quit". Voir
+|g:keepingtabs_quit|.
 
 ==============================================================================
 3. SOURIS ET TOUCHES                                    *keepingtabs-mappings*
@@ -69,6 +87,21 @@ l'onglet 12. Les nombres devant une commande marchent comme d'habitude : apres
 3dd ou 12G, aucun onglet ne change. Pour les distinguer, le plugin attend la
 touche suivante pendant |g:keepingtabs_delay| millisecondes. Un nombre plus
 grand que le nombre d'onglets est toujours pour une commande.
+
+                                             *keepingtabs-focus* *CTRL-W_<Up>*
+CTRL-W puis <Up> (ou k) va a la fenetre du dessus, comme d'habitude. Depuis
+une fenetre du haut, il va dans les onglets. L'onglet selectionne change de
+couleur, et les touches sont alors :
+
+    <Left>  <Right>     l'onglet d'a cote ; aussi h et l
+    1 a 9               cet onglet
+    <Home>  <End>       le premier onglet, le dernier
+    a                   ajouter : tapez le nom d'un fichier, <Tab> le complete
+    n                   ajouter un onglet vide
+    x                   fermer l'onglet ; aussi d et <Del>. S'il a des
+                        changements, il demande quoi en faire
+    <CR>  <Down>        retour au fichier ; aussi CTRL-W <Down>
+    <Esc>               quitter les onglets
 
 Une touche que vous avez vous-meme reglee dans votre vimrc est laissee comme
 elle est.
@@ -83,6 +116,10 @@ Ces raccourcis peuvent avoir une touche, en mode normal :
 <Plug>(keepingtabs-go)          aller a l'onglet [nombre]
                                                    *<Plug>(keepingtabs-close)*
 <Plug>(keepingtabs-close)       fermer l'onglet courant
+                                                     *<Plug>(keepingtabs-new)*
+<Plug>(keepingtabs-new)         ouvrir un onglet vide
+                                                   *<Plug>(keepingtabs-focus)*
+<Plug>(keepingtabs-focus)       aller dans les onglets
 
 Par exemple, avec 3<Leader>g pour aller a l'onglet 3 : >
 
@@ -132,6 +169,21 @@ g:keepingtabs_keys      Un nombre seul va a l'onglet. Defaut : 1
 g:keepingtabs_delay     Millisecondes d'attente d'une commande apres un
                         nombre. Si vos nombres changent d'onglet, augmentez.
                         Defaut : 400
+
+                                                         *g:keepingtabs_focus*
+g:keepingtabs_focus     CTRL-W puis <Up> va dans les onglets, voir
+                        |keepingtabs-focus|. Defaut : 1
+
+                                                        *g:keepingtabs_hidden*
+g:keepingtabs_hidden    Quitter un fichier qui a des changements sans
+                        l'ecrire : ils restent dans son onglet, avec une "*".
+                        Active 'hidden' tant que les onglets sont montres. Vim
+                        refuse toujours de se fermer tant qu'il y a des
+                        changements. Defaut : 1
+
+                                                          *g:keepingtabs_quit*
+g:keepingtabs_quit      ":q" ferme seulement l'onglet courant, voir
+                        |keepingtabs-quit|. Defaut : 1
 
                                                         *g:keepingtabs_length*
 g:keepingtabs_length    Nom le plus long, en colonnes. Le debut d'un nom plus
@@ -245,6 +297,7 @@ Les groupes suivent votre theme :
     KeepingTabsActive           l'onglet selectionne        |hl-TabLineSel|
     KeepingTabsOther            les autres onglets          |hl-TabLine|
     KeepingTabsFill             le reste de la ligne        |hl-TabLineFill|
+    KeepingTabsFocus            l'onglet qui a les touches  |hl-IncSearch|
     KeepingTabsMore             "<3", "4>" et "tab 1/2"     |hl-TabLine|
     KeepingTabsName             le nom a droite             |hl-Search|
     KeepingTabsErrorActive      "E2", onglet selectionne    |hl-ErrorMsg|
@@ -268,6 +321,9 @@ l'onglet.
   fenetres sont montres a la place de cette ligne.
 - Le numero d'un onglet est sa place dans la ligne, pas le numero du tampon :
   il change quand un fichier place avant est ferme.
-- Sans 'hidden', Vim ne quitte pas un fichier qui a des changements.
+- Avec |g:keepingtabs_hidden| a 0 et sans 'hidden', Vim ne quitte pas un
+  fichier qui a des changements.
+- ZZ, ZQ et ":w | q" sont ceux de Vim : ils ferment la fenetre.
+- Apres CTRL-W, <Up> doit suivre avant 'timeoutlen', une seconde par defaut.
 
  vim:tw=78:ts=8:ft=help:norl:

@@ -20,7 +20,11 @@ surligné** en haut à droite. Pour tous les Vim depuis 8.0.
   il en reste de chaque côté.
 - **Cliquez sur un onglet, ou tapez son numéro** : `3` va à l'onglet 3, et
   `3dd` supprime toujours trois lignes.
-- **Fermer un onglet garde vos fenêtres** comme elles sont.
+- **Au clavier** : `CTRL-W` puis `Haut` va dans les onglets, où les flèches se
+  déplacent, `a` ajoute un fichier et `x` en ferme un.
+- **Pas besoin d'enregistrer** avant de changer d'onglet : les changements y
+  restent.
+- **`:q` ferme un onglet**, pas Vim, et vos fenêtres restent comme elles sont.
 - **Le nom toujours à la même place**, quelles que soient les fenêtres dessous.
   Il marche sans les onglets aussi.
 - **Erreurs et alertes** de
@@ -117,8 +121,26 @@ Les onglets sont là tout de suite. En mode normal :
   marchent comme d'habitude : le plugin attend 0,4 seconde pour voir si une
   commande suit.
 
+- **`CTRL-W` puis `Haut`**, depuis une fenêtre du haut, pour utiliser les
+  onglets au clavier :
+
+| Touche | Effet |
+| --- | --- |
+| `Gauche`, `Droite`, `1` à `9` | aller à un onglet |
+| `a` | ajouter un onglet : tapez le nom d'un fichier, `Tab` le complète |
+| `n` | ajouter un onglet vide |
+| `x` | fermer l'onglet ; il demande d'abord s'il y a des changements |
+| `Entrée` ou `Bas` | retour au fichier |
+
+![les touches](assets/focus.png)
+
+Avec plusieurs onglets, `:q` ferme seulement l'onglet courant, `:q!` perd ses
+changements, `:wq` et `:x` l'écrivent d'abord. Sur le dernier onglet, elles
+quittent Vim, et `:qa` le fait toujours.
+
 | Commande | Effet |
 | --- | --- |
+| `:KeepingTabs new notes.md` | ouvrir un fichier dans un nouvel onglet |
 | `:KeepingTabs 3` | aller à l'onglet 3 |
 | `:KeepingTabs next`, `:KeepingTabs previous` | aller à l'onglet d'à côté |
 | `:KeepingTabs close` | fermer l'onglet courant, `close 3` pour l'onglet 3 |
@@ -156,6 +178,9 @@ let g:keepingtabs_problems = 1       " E2 W1
 let g:keepingtabs_click = 1          " un clic sur un onglet y va
 let g:keepingtabs_keys = 1           " 3 va à l'onglet 3
 let g:keepingtabs_delay = 400        " millisecondes d'attente du dd de 3dd
+let g:keepingtabs_focus = 1          " CTRL-W puis Haut va dans les onglets
+let g:keepingtabs_hidden = 1         " quitter un fichier sans l'enregistrer
+let g:keepingtabs_quit = 1           " :q ferme un onglet
 let g:keepingtabs_length = 30        " nom le plus long, 0 : pas de limite
 let g:keepingtabs_separator = '|'
 let g:keepingtabs_name = 1           " le nom en haut à droite

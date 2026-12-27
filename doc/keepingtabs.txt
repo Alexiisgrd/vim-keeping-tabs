@@ -50,12 +50,28 @@ no tab: the one of the last file stays selected.
                         Go one tab, or [N] tabs, further or back. After the
                         last one comes the first.
 
+:KeepingTabs new [file]  Open a file in a new tab, or an empty tab.
+
 :KeepingTabs[!] close [N]
                         Close the current tab, or tab [N]. The windows stay
                         open and show the next file. With [!], the changes
                         that are not written are lost.
 
+:KeepingTabs focus      Go to the tabs, see |keepingtabs-focus|.
+
 From a help or explorer window, the file opens in a window that has a file.
+
+                                                            *keepingtabs-quit*
+With several tabs, these commands close the current tab only. The last one
+leaves Vim, as usual:
+
+    :q          close the tab; refused when it has changes
+    :q!         close it and lose its changes
+    :wq  :x     write it, then close it
+
+When the file is shown in one of several windows, they close the window, as
+Vim does. ":qa" always leaves Vim. The command line shows what they become,
+":KeepingTabs quit" for example. See |g:keepingtabs_quit|.
 
 ==============================================================================
 3. MOUSE AND KEYS                                       *keepingtabs-mappings*
@@ -67,6 +83,21 @@ In Normal mode, a number alone goes to the tab: 3 for tab 3, 12 for tab 12.
 Counts work as usual: after 3dd or 12G no tab changes. To tell them apart, the
 plugin waits |g:keepingtabs_delay| milliseconds for the next key. A number
 greater than the number of tabs is always a count.
+
+                                             *keepingtabs-focus* *CTRL-W_<Up>*
+CTRL-W and <Up> (or k) goes to the window above, as usual. From a window at
+the top, it goes to the tabs. The selected tab changes its color, and the keys
+are then:
+
+    <Left>  <Right>     the tab beside; also h and l
+    1 to 9              this tab
+    <Home>  <End>       the first tab, the last one
+    a                   add: type the name of a file, <Tab> completes it
+    n                   add an empty tab
+    x                   close the tab; also d and <Del>. If it has changes, it
+                        asks what to do with them
+    <CR>  <Down>        back to the file; also CTRL-W <Down>
+    <Esc>               leave the tabs
 
 A key that you mapped yourself in your vimrc is left as it is.
 
@@ -80,6 +111,10 @@ These ones can be mapped, in Normal mode:
 <Plug>(keepingtabs-go)          go to tab [count]
                                                    *<Plug>(keepingtabs-close)*
 <Plug>(keepingtabs-close)       close the current tab
+                                                     *<Plug>(keepingtabs-new)*
+<Plug>(keepingtabs-new)         open an empty tab
+                                                   *<Plug>(keepingtabs-focus)*
+<Plug>(keepingtabs-focus)       go to the tabs
 
 For example, with 3<Leader>g to go to tab 3: >
 
@@ -126,6 +161,20 @@ g:keepingtabs_keys      A number alone goes to the tab. Default: 1
                                                          *g:keepingtabs_delay*
 g:keepingtabs_delay     Milliseconds to wait for a command after a number. If
                         your counts change the tab, use more. Default: 400
+
+                                                         *g:keepingtabs_focus*
+g:keepingtabs_focus     CTRL-W and <Up> goes to the tabs, see
+                        |keepingtabs-focus|. Default: 1
+
+                                                        *g:keepingtabs_hidden*
+g:keepingtabs_hidden    Leave a file that has changes without writing it: they
+                        stay in its tab, with a "*". Sets 'hidden' while the
+                        tabs are shown. Vim still refuses to exit while there
+                        are changes. Default: 1
+
+                                                          *g:keepingtabs_quit*
+g:keepingtabs_quit      ":q" closes the current tab only, see
+                        |keepingtabs-quit|. Default: 1
 
                                                         *g:keepingtabs_length*
 g:keepingtabs_length    Longest name, in columns. The start of a longer one is
@@ -237,6 +286,7 @@ The groups follow the color scheme:
     KeepingTabsActive           the selected tab            |hl-TabLineSel|
     KeepingTabsOther            the other tabs              |hl-TabLine|
     KeepingTabsFill             the rest of the line        |hl-TabLineFill|
+    KeepingTabsFocus            the tab that gets the keys  |hl-IncSearch|
     KeepingTabsMore             "<3", "4>" and "tab 1/2"    |hl-TabLine|
     KeepingTabsName             the name at the right       |hl-Search|
     KeepingTabsErrorActive      "E2" in the selected tab    |hl-ErrorMsg|
@@ -259,6 +309,9 @@ the tab.
   shown instead of this line.
 - The number of a tab is its place in the line, not the number of the buffer:
   it changes when a file before it is closed.
-- Without 'hidden', Vim does not leave a file that has changes.
+- With |g:keepingtabs_hidden| at 0 and without 'hidden', Vim does not leave a
+  file that has changes.
+- ZZ, ZQ and ":w | q" are those of Vim: they close the window.
+- After CTRL-W, <Up> has to come within 'timeoutlen', one second by default.
 
  vim:tw=78:ts=8:ft=help:norl:
