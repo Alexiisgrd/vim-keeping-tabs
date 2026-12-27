@@ -1,0 +1,273 @@
+*keepingtabs.txt*  Un onglet par fichier ouvert, en haut de l'ecran.
+
+Auteur :  Alexiisgrd
+Licence : MIT (voir le fichier LICENSE)
+Besoin :  Vim 8.0 ou plus recent
+
+==============================================================================
+SOMMAIRE                                                *keepingtabs-contents*
+
+  1. Introduction ............................ |keepingtabs-intro|
+  2. Commandes ............................... |keepingtabs-commands|
+  3. Souris et touches ....................... |keepingtabs-mappings|
+  4. Options ................................. |keepingtabs-options|
+  5. Erreurs et alertes ...................... |keepingtabs-problems|
+  6. Le nom a droite ......................... |keepingtabs-name|
+  7. Autres plugins .......................... |keepingtabs-parts|
+  8. Couleurs ................................ |keepingtabs-colors|
+  9. Limites ................................. |keepingtabs-limits|
+
+==============================================================================
+1. INTRODUCTION                                            *keepingtabs-intro*
+
+La premiere ligne de l'ecran montre les fichiers ouverts et, a droite, le nom
+du fichier courant, surligne (|keepingtabs-name|) : >
+
+     1 brew.sh E2 W1 | 2 coffee.lua* | 3 notes.md               coffee.lua
+<
+    *           le fichier a des changements non ecrits
+    E2 W1       2 erreurs et 1 alerte, voir |keepingtabs-problems|
+    <3   4>     3 autres onglets a gauche, 4 autres a droite
+    tab 1/2     la page d'onglets de Vim, quand il y en a plusieurs
+
+Un onglet est un fichier de la liste de |:ls|. Les fichiers de meme nom sont
+montres avec leur dossier. L'aide, la liste quickfix et les fenetres d'autres
+plugins n'ont pas d'onglet : celui du dernier fichier reste selectionne.
+
+==============================================================================
+2. COMMANDES                                            *keepingtabs-commands*
+
+                                                                *:KeepingTabs*
+:KeepingTabs            Montrer les onglets, ou les cacher. Le nom a droite
+                        reste ; sans lui, votre ancien 'tabline' revient.
+
+:KeepingTabs name       Montrer le nom a droite, ou le cacher.
+
+:KeepingTabs {N}        Aller a l'onglet {N}.
+
+:KeepingTabs next [N]
+:KeepingTabs previous [N]
+                        Avancer ou reculer d'un onglet, ou de [N] onglets.
+                        Apres le dernier vient le premier.
+
+:KeepingTabs[!] close [N]
+                        Fermer l'onglet courant, ou l'onglet [N]. Les fenetres
+                        restent ouvertes et montrent le fichier suivant. Avec
+                        [!], les changements non ecrits sont perdus.
+
+Depuis une fenetre d'aide ou d'explorateur, le fichier s'ouvre dans une
+fenetre qui a un fichier.
+
+==============================================================================
+3. SOURIS ET TOUCHES                                    *keepingtabs-mappings*
+
+En mode normal, un clic sur un onglet y va. Un clic sur "<3" ou "4>" va au
+premier fichier laisse de cote dans cette direction.
+
+En mode normal, un nombre seul va a l'onglet : 3 pour l'onglet 3, 12 pour
+l'onglet 12. Les nombres devant une commande marchent comme d'habitude : apres
+3dd ou 12G, aucun onglet ne change. Pour les distinguer, le plugin attend la
+touche suivante pendant |g:keepingtabs_delay| millisecondes. Un nombre plus
+grand que le nombre d'onglets est toujours pour une commande.
+
+Une touche que vous avez vous-meme reglee dans votre vimrc est laissee comme
+elle est.
+
+Ces raccourcis peuvent avoir une touche, en mode normal :
+
+                                                    *<Plug>(keepingtabs-next)*
+<Plug>(keepingtabs-next)        avancer de [nombre] onglets
+                                                *<Plug>(keepingtabs-previous)*
+<Plug>(keepingtabs-previous)    reculer de [nombre] onglets
+                                                      *<Plug>(keepingtabs-go)*
+<Plug>(keepingtabs-go)          aller a l'onglet [nombre]
+                                                   *<Plug>(keepingtabs-close)*
+<Plug>(keepingtabs-close)       fermer l'onglet courant
+
+Par exemple, avec 3<Leader>g pour aller a l'onglet 3 : >
+
+    nmap <Tab>     <Plug>(keepingtabs-next)
+    nmap <S-Tab>   <Plug>(keepingtabs-previous)
+    nmap <Leader>g <Plug>(keepingtabs-go)
+    nmap <Leader>q <Plug>(keepingtabs-close)
+<
+Dans un terminal, <Tab> est la meme touche que CTRL-I (voir |CTRL-I|).
+
+==============================================================================
+4. OPTIONS                                               *keepingtabs-options*
+
+Reglez-les dans votre vimrc, ou dans le menu de vim-tuner (:Tuner) si vous
+l'avez. Apres un changement a la main, appelez keepingtabs#refresh().
+
+                                                       *g:keepingtabs_enabled*
+g:keepingtabs_enabled   Montrer les onglets. Defaut : 1
+
+                                                        *g:keepingtabs_always*
+g:keepingtabs_always    Les montrer pour un seul fichier aussi. 0 : a partir
+                        de deux fichiers, ou de deux pages d'onglets. Defaut :
+                        1
+
+                                                       *g:keepingtabs_numbers*
+g:keepingtabs_numbers   Numeroter les onglets. Defaut : 1
+
+                                                          *g:keepingtabs_icon*
+g:keepingtabs_icon      Montrer l'icone des fichiers, comme [lua], quand
+                        vim-eye-con est la. Defaut : 1
+
+                                                      *g:keepingtabs_problems*
+g:keepingtabs_problems  Montrer le nombre d'erreurs et d'alertes. Defaut : 1
+
+                                                         *g:keepingtabs_click*
+g:keepingtabs_click     Un clic sur un onglet y va. Ajoute "n" a 'mouse' si la
+                        souris est coupee en mode normal : un clic deplace
+                        alors aussi le curseur, et le terminal demande de
+                        tenir une touche pour selectionner du texte (souvent
+                        Shift, Option ou Fn). 0 : laisser la souris comme elle
+                        est. Defaut : 1
+
+                                                          *g:keepingtabs_keys*
+g:keepingtabs_keys      Un nombre seul va a l'onglet. Defaut : 1
+
+                                                         *g:keepingtabs_delay*
+g:keepingtabs_delay     Millisecondes d'attente d'une commande apres un
+                        nombre. Si vos nombres changent d'onglet, augmentez.
+                        Defaut : 400
+
+                                                        *g:keepingtabs_length*
+g:keepingtabs_length    Nom le plus long, en colonnes. Le debut d'un nom plus
+                        long est coupe. 0 : pas de limite. Defaut : 30
+
+                                                     *g:keepingtabs_separator*
+g:keepingtabs_separator Ce qui separe deux onglets. Defaut : '|'
+
+Les options du nom sont dans |keepingtabs-name|.
+
+==============================================================================
+5. ERREURS ET ALERTES            *keepingtabs-problems* *g:keepingtabs_source*
+
+Le plugin ne cherche pas les erreurs lui-meme. Les nombres viennent de
+vim-lspkit quand il est la, sans rien regler, ou de la fonction nommee dans
+g:keepingtabs_source. Elle recoit le numero d'un tampon, et renvoie une liste
+avec le nombre d'erreurs et le nombre d'alertes. Avec ALE : >
+
+    function! AleProblems(buffer) abort
+      let found = ale#statusline#Count(a:buffer)
+      return [found.error + found.style_error,
+            \ found.warning + found.style_warning]
+    endfunction
+    let g:keepingtabs_source = 'AleProblems'
+    autocmd User ALELintPost call keepingtabs#redraw()
+<
+La fonction est appelee a chaque affichage de la ligne : elle doit etre
+rapide. Apres une erreur, elle n'est plus appelee jusqu'a
+keepingtabs#refresh().
+
+==============================================================================
+6. LE NOM A DROITE                                          *keepingtabs-name*
+
+Le nom du fichier courant est surligne en haut a droite, toujours a la meme
+place. Dans l'aide, un explorateur de fichiers ou un autre outil, c'est encore
+le nom de votre fichier. Il n'a pas besoin des onglets : avec
+|g:keepingtabs_enabled| a 0, la ligne a les pages d'onglets de Vim, quand il y
+en a plusieurs, et le nom.
+
+                                                          *g:keepingtabs_name*
+g:keepingtabs_name      Montrer le nom. Defaut : 1
+
+                                                     *g:keepingtabs_name_path*
+g:keepingtabs_name_path Ce qu'il faut montrer :
+                          'name'        main.c (par defaut)
+                          'parent'      src/main.c, avec son dossier
+                          'relative'    le chemin depuis le dossier courant
+                          'full'        le chemin complet
+
+                                                   *g:keepingtabs_name_length*
+g:keepingtabs_name_length
+                        Nom le plus long, en colonnes. Le debut d'un nom plus
+                        long est coupe. 0 : la moitie de l'ecran, le maximum
+                        dans tous les cas. Defaut : 40
+
+|g:keepingtabs_icon| vaut aussi pour ce nom.
+
+                                                          *keepingtabs#name()*
+Sans les onglets, un 'tabline' a vous est laisse comme il est. Le nom peut y
+etre ajoute : >
+
+    set tabline=%=%#KeepingTabsName#\ %{keepingtabs#name()}\ 
+<
+                                                       *keepingtabs-name-drop*
+C'etait un plugin a part, vim-name-drop. Ses reglages g:namedrop_enabled,
+g:namedrop_path et g:namedrop_length marchent toujours ; :NameDrop est
+maintenant ":KeepingTabs name", et le groupe NameDrop est KeepingTabsName.
+Vous pouvez enlever vim-name-drop ; tant qu'il est la, c'est lui qui montre le
+nom.
+
+==============================================================================
+7. AUTRES PLUGINS                    *keepingtabs-parts* *g:keepingtabs_parts*
+
+Un plugin peut montrer quelque chose a droite de la ligne, en l'ajoutant a ce
+dictionnaire, meme avant le chargement de ce plugin : >
+
+    if !exists('g:keepingtabs_parts')
+      let g:keepingtabs_parts = {}
+    endif
+    let g:keepingtabs_parts['mine'] = {'text': 'my#function'}
+<
+    text        nom d'une fonction sans argument qui renvoie le texte, ''
+                pour ne rien montrer. Elle doit etre rapide.
+    group       groupe de coloration, facultatif
+
+Les 8 premiers elements sont montres, dans l'ordre de leurs noms ; aucun s'ils
+prennent plus de la moitie de l'ecran.
+
+                                                        *keepingtabs#redraw()*
+keepingtabs#redraw()    Redessiner la ligne, quand un texte a change. Ne fait
+                        rien quand les onglets sont coupes.
+                                                       *keepingtabs#refresh()*
+keepingtabs#refresh()   Reprendre en compte les options et les elements.
+                                                         *keepingtabs#files()*
+keepingtabs#files()     Les numeros des tampons qui ont un onglet, dans
+                        l'ordre.
+                                                *keepingtabs#problems_shown()*
+keepingtabs#problems_shown()
+                        1 quand les onglets montrent les erreurs de
+                        vim-lspkit, qui sinon les montre dans la barre d'etat.
+                                                        *keepingtabs#errors()*
+keepingtabs#errors()    Les fonctions qui ont echoue, avec leur erreur.
+
+Testez get(g:, 'loaded_keepingtabs', 0) avant de les appeler.
+
+==============================================================================
+8. COULEURS                                               *keepingtabs-colors*
+
+Les groupes suivent votre theme :
+
+    KeepingTabsActive           l'onglet selectionne        |hl-TabLineSel|
+    KeepingTabsOther            les autres onglets          |hl-TabLine|
+    KeepingTabsFill             le reste de la ligne        |hl-TabLineFill|
+    KeepingTabsMore             "<3", "4>" et "tab 1/2"     |hl-TabLine|
+    KeepingTabsName             le nom a droite             |hl-Search|
+    KeepingTabsErrorActive      "E2", onglet selectionne    |hl-ErrorMsg|
+    KeepingTabsErrorOther       "E2" dans les autres onglets
+    KeepingTabsWarningActive    "W1", onglet selectionne    |hl-WarningMsg|
+    KeepingTabsWarningOther     "W1" dans les autres onglets
+
+Les quatre derniers ont la couleur des erreurs et des alertes, sur le fond de
+l'onglet.
+
+==============================================================================
+9. LIMITES                                                *keepingtabs-limits*
+
+- Les clics et les nombres ne marchent qu'en mode normal.
+- Une macro qui va a un onglet avec un nombre se rejoue mal : la touche
+  suivante arrive tout de suite, le nombre est donc pris pour une commande.
+  Mettez-y :KeepingTabs {N}.
+- Avec un Vim plus ancien que 8.1.2292, un clic apres la colonne 223 peut
+  demander :set ttymouse=sgr
+- Dans gvim, enlevez "e" de 'guioptions', sinon les onglets du systeme de
+  fenetres sont montres a la place de cette ligne.
+- Le numero d'un onglet est sa place dans la ligne, pas le numero du tampon :
+  il change quand un fichier place avant est ferme.
+- Sans 'hidden', Vim ne quitte pas un fichier qui a des changements.
+
+ vim:tw=78:ts=8:ft=help:norl:

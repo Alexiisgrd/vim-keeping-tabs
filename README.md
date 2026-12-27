@@ -1,5 +1,7 @@
 # vim-keeping-tabs
 
+English | [French](README.fr.md)
+
 **A tab for each open file**, at the top of the screen, with `*` when it is
 modified and the number of its errors and warnings, and **the name of the
 current one highlighted** at the top right. For every Vim from 8.0 on.

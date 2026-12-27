@@ -1,0 +1,195 @@
+# vim-keeping-tabs
+
+[English](README.md) | Francais
+
+**Un onglet par fichier ouvert**, en haut de l'ecran, avec `*` quand il est
+modifie et le nombre de ses erreurs et alertes, et **le nom du fichier courant
+surligne** en haut a droite. Pour tous les Vim depuis 8.0.
+
+![les onglets](assets/demo.gif)
+
+```
+ 1 brew.sh E2 W1 | 2 coffee.lua* | 3 notes.md               coffee.lua
+```
+
+- **Des fichiers, pas des pages d'onglets** : chaque fichier que vous ouvrez a
+  son onglet.
+- **Meme nom, aucun doute** : `src/main.c` et `test/main.c` montrent leur
+  dossier.
+- **Beaucoup de fichiers** : les onglets autour du fichier courant, et combien
+  il en reste de chaque cote.
+- **Cliquez sur un onglet, ou tapez son numero** : `3` va a l'onglet 3, et
+  `3dd` supprime toujours trois lignes.
+- **Fermer un onglet garde vos fenetres** comme elles sont.
+- **Le nom toujours a la meme place**, quelles que soient les fenetres dessous.
+  Il marche sans les onglets aussi.
+- **Erreurs et alertes** de
+  [vim-lspkit](https://github.com/Alexiisgrd/vim-lspkit) sans rien regler, ou
+  de n'importe quel linter avec une petite fonction.
+- **Marche avec** [vim-eye-con](https://github.com/Alexiisgrd/vim-eye-con) pour
+  les icones et [vim-tuner](https://github.com/Alexiisgrd/vim-tuner) pour les
+  options. Aucun de ces plugins n'est necessaire.
+- **ASCII simple**, dans les couleurs de votre theme.
+- Teste sur Vim 8.0.0000 et sur Vim 9.
+
+## Captures d'ecran
+
+| Plus de fichiers que de place | Vim 8.0.0000, seul |
+| --- | --- |
+| ![beaucoup de fichiers](assets/many.png) | ![Vim 8.0](assets/vim80.png) |
+
+Le nom seul, sans les onglets (`let g:keepingtabs_enabled = 0`) :
+
+![le nom](assets/name.png)
+
+Les options dans vim-tuner :
+
+![tuner](assets/tuner.png)
+
+## Installation
+
+Le depot suit l'organisation habituelle des plugins : toutes les methodes
+conviennent.
+
+### [Pathogen](https://github.com/tpope/vim-pathogen)
+
+```sh
+cd ~/.vim/bundle
+git clone https://github.com/Alexiisgrd/vim-keeping-tabs.git
+```
+
+Lancez ensuite `:Helptags` une fois pour creer les index de l'aide.
+
+### Paquets natifs de Vim 8
+
+Aucun gestionnaire de plugins n'est necessaire (voir `:help packages`) :
+
+```sh
+mkdir -p ~/.vim/pack/plugins/start
+cd ~/.vim/pack/plugins/start
+git clone https://github.com/Alexiisgrd/vim-keeping-tabs.git
+vim -u NONE -c 'helptags vim-keeping-tabs/doc' -c q
+```
+
+### [vim-plug](https://github.com/junegunn/vim-plug)
+
+```vim
+Plug 'Alexiisgrd/vim-keeping-tabs'
+```
+
+Puis `:PlugInstall`.
+
+### [Vundle](https://github.com/VundleVim/Vundle.vim)
+
+```vim
+Plugin 'Alexiisgrd/vim-keeping-tabs'
+```
+
+Puis `:PluginInstall`.
+
+### [minpac](https://github.com/k-takata/minpac)
+
+```vim
+call minpac#add('Alexiisgrd/vim-keeping-tabs')
+```
+
+Puis `:call minpac#update()`.
+
+### [dein.vim](https://github.com/Shougo/dein.vim)
+
+```vim
+call dein#add('Alexiisgrd/vim-keeping-tabs')
+```
+
+Puis `:call dein#install()`.
+
+### A la main
+
+Copiez `plugin/`, `autoload/` et `doc/` dans `~/.vim/` (ou `vimfiles\` sous
+Windows), puis lancez `:helptags ~/.vim/doc`.
+
+## Utilisation
+
+Les onglets sont la tout de suite. En mode normal :
+
+- **cliquez sur un onglet** pour y aller ;
+- **tapez son numero** : `3`, ou `12`. Les nombres comme `3dd` et `12G`
+  marchent comme d'habitude : le plugin attend 0,4 seconde pour voir si une
+  commande suit.
+
+| Commande | Effet |
+| --- | --- |
+| `:KeepingTabs 3` | aller a l'onglet 3 |
+| `:KeepingTabs next`, `:KeepingTabs previous` | aller a l'onglet d'a cote |
+| `:KeepingTabs close` | fermer l'onglet courant, `close 3` pour l'onglet 3 |
+| `:KeepingTabs! close` | le fermer et perdre ses changements |
+| `:KeepingTabs` | cacher les onglets, ou les montrer de nouveau |
+| `:KeepingTabs name` | cacher le nom a droite, ou le montrer de nouveau |
+
+Les autres touches sont a vous. Par exemple :
+
+```vim
+nmap <Tab>     <Plug>(keepingtabs-next)
+nmap <S-Tab>   <Plug>(keepingtabs-previous)
+nmap <Leader>g <Plug>(keepingtabs-go)
+nmap <Leader>q <Plug>(keepingtabs-close)
+```
+
+`3<Leader>g` va a l'onglet 3. Dans un terminal, `<Tab>` est la meme touche que
+`CTRL-I`.
+
+Pour les clics, le plugin active la souris en mode normal si elle est coupee.
+Pour selectionner du texte avec le terminal, il faut alors tenir une touche
+(souvent Shift, Option ou Fn). `let g:keepingtabs_click = 0` laisse la souris
+comme elle est.
+
+## Configuration
+
+Les valeurs par defaut :
+
+```vim
+let g:keepingtabs_enabled = 1
+let g:keepingtabs_always = 1         " 0 : a partir de deux fichiers
+let g:keepingtabs_numbers = 1
+let g:keepingtabs_icon = 1           " avec vim-eye-con
+let g:keepingtabs_problems = 1       " E2 W1
+let g:keepingtabs_click = 1          " un clic sur un onglet y va
+let g:keepingtabs_keys = 1           " 3 va a l'onglet 3
+let g:keepingtabs_delay = 400        " millisecondes d'attente du dd de 3dd
+let g:keepingtabs_length = 30        " nom le plus long, 0 : pas de limite
+let g:keepingtabs_separator = '|'
+let g:keepingtabs_name = 1           " le nom en haut a droite
+let g:keepingtabs_name_path = 'name' " ou 'parent', 'relative', 'full'
+let g:keepingtabs_name_length = 40   " nom le plus long, 0 : la moitie de l'ecran
+```
+
+Les erreurs et les alertes d'un autre linter, ici ALE :
+
+```vim
+function! AleProblems(buffer) abort
+  let found = ale#statusline#Count(a:buffer)
+  return [found.error + found.style_error, found.warning + found.style_warning]
+endfunction
+let g:keepingtabs_source = 'AleProblems'
+autocmd User ALELintPost call keepingtabs#redraw()
+```
+
+Un autre plugin peut montrer quelque chose a droite de la ligne, voir `:help
+keepingtabs-parts@fr`. Tout le reste est dans `:help keepingtabs@fr`.
+
+## Venir de vim-name-drop
+
+Le nom en haut a droite etait un plugin a part, qui fait maintenant partie de
+celui-ci. Ses reglages marchent toujours, `:NameDrop` est `:KeepingTabs name`,
+et vous pouvez enlever vim-name-drop. Voir `:help keepingtabs-name-drop@fr`.
+
+## Lancer les tests
+
+```sh
+test/run.sh                 # avec le vim de votre PATH
+test/run.sh /path/to/vim    # avec un autre Vim, par exemple un Vim 8.0.0000
+```
+
+## Licence
+
+MIT, voir [LICENSE](LICENSE).
