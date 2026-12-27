@@ -22,7 +22,8 @@ let s:previous = 0
 let s:first = 0
 let s:last = ''
 let s:broken = {}
-" Where the tabs are in the line: [first column, last column, buffer].
+" Where the tabs are in the line: [first column, last column, buffer], and the
+" crosses: -buffer.
 let s:spans = []
 " The keys mapped by the plugin, and if it added "n" to 'mouse'.
 let s:mapped = []
@@ -337,6 +338,7 @@ function! s:tabs() abort
   let icons = s:opt('icon', 1) && get(g:, 'loaded_eyecon', 0)
   let limit = s:opt('length', 30)
   let active = s:active()
+  let cross = s:opt('cross', 1) && s:opt('click', 1) && has('mouse')
   let tabs = []
   let i = 0
   for nr in files
@@ -347,7 +349,8 @@ function! s:tabs() abort
           \ 'text': (s:opt('numbers', 1) ? i . ' ' : '') . (icon ==# '' ? '' : icon . ' ')
           \   . s:cut(strtrans(names[nr]), limit) . (getbufvar(nr, '&modified') ? '*' : ''),
           \ 'errors': errors ? ' E' . errors : '', 'warnings': warnings ? ' W' . warnings : ''}
-    let tab.width = s:width(tab.text . tab.errors . tab.warnings) + 2
+    let tab.cross = cross ? ' x' : ''
+    let tab.width = s:width(tab.text . tab.errors . tab.warnings . tab.cross) + 2
     call add(tabs, tab)
   endfor
   return tabs
@@ -500,10 +503,15 @@ function! keepingtabs#line() abort
     if tab.width > room
       " Only on a very narrow screen: the name matters more.
       let text = s:cut(text, max([room - 2, 3]))
-      let [tab.errors, tab.warnings] = ['', '']
+      let [tab.errors, tab.warnings, tab.cross] = ['', '', '']
       let tab.width = s:width(text) + 2
     endif
-    call add(s:spans, [column, column + tab.width - 1, tab.buffer])
+    let end = column + tab.width - 1
+    if tab.cross !=# ''
+      " The space after it too: it is a small target.
+      call add(s:spans, [end - 1, end, -tab.buffer])
+    endif
+    call add(s:spans, [column, end, tab.buffer])
     let column += tab.width
     let group = tab.active && s:focus ? 'Focus' : group
     let line .= '%#KeepingTabs' . group . '# ' . s:escape(text)
@@ -513,7 +521,7 @@ function! keepingtabs#line() abort
         let line .= (items < 60 && group !=# 'Focus' ? '%#KeepingTabs' . name . group . '#' : '') . text
       endif
     endfor
-    let line .= '%#KeepingTabs' . group . '# '
+    let line .= '%#KeepingTabs' . group . '#' . tab.cross . ' '
   endfor
   if last < count_ - 1
     let more = ' ' . (count_ - 1 - last) . '> '
@@ -646,8 +654,8 @@ function! keepingtabs#click(key) abort
     if place.screenrow != 1
       return a:key
     endif
-    let buffer = keepingtabs#at(place.screencol)
-    return buffer ? ":\<C-u>call keepingtabs#show(" . buffer . ")\<CR>" : ''
+    let buffer = s:clicked(s:spans, place.screencol)
+    return buffer ? ":\<C-u>call keepingtabs#clicked(" . buffer . ")\<CR>" : ''
   endif
   " Older versions of Vim only tell the place in a window. For the line of the
   " tabs they give column 1: look closer.
@@ -659,7 +667,16 @@ endfunction
 
 " The buffer of the tab at {column} of the screen, 0: none.
 function! keepingtabs#at(column) abort
-  return s:clicked(s:spans, a:column)
+  return abs(s:clicked(s:spans, a:column))
+endfunction
+
+" A click on a tab, or on its cross: -buffer.
+function! keepingtabs#clicked(buffer) abort
+  if a:buffer > 0
+    call keepingtabs#show(a:buffer)
+  else
+    call s:close_asked(-a:buffer)
+  endif
 endfunction
 
 function! s:clicked(spans, column) abort
@@ -695,7 +712,7 @@ function! keepingtabs#locate() abort
   if line != 1
     call feedkeys(s:click, 'in')
   elseif s:clicked(spans, column)
-    call keepingtabs#show(s:clicked(spans, column))
+    call keepingtabs#clicked(s:clicked(spans, column))
   endif
 endfunction
 
@@ -902,10 +919,19 @@ function! keepingtabs#window_up() abort
   endif
 endfunction
 
-" A key as text: 'a', "\<Up>"... '' for the events that are not keys.
+" What getchar() returns and is not a key: a click ends with a release.
+let s:events = ["\<LeftRelease>", "\<LeftDrag>", "\<MouseMove>", "\<CursorHold>", "\<Ignore>",
+      \ "\<FocusGained>", "\<FocusLost>"]
+
+" The next key as text: 'a', "\<Up>"...
 function! s:key() abort
-  let key = getchar()
-  return type(key) == type(0) ? nr2char(key) : key
+  while 1
+    let key = getchar()
+    let text = type(key) == type(0) ? nr2char(key) : key
+    if index(s:events, text) < 0
+      return text
+    endif
+  endwhile
 endfunction
 
 " The keys go to the tabs, until <CR>, <Down> or <Esc>.
@@ -945,7 +971,7 @@ function! keepingtabs#focus() abort
       elseif key ==# 'n'
         call keepingtabs#new('')
       elseif key ==# 'x' || key ==# 'd' || key ==# "\<Del>"
-        call s:close_asked()
+        call s:close_asked(s:active())
       elseif key ==# "\<CR>" || key ==# "\<Down>" || key ==# 'j'
         call s:file_window()
         break
@@ -982,22 +1008,30 @@ function! s:hint(text) abort
   echohl None
 endfunction
 
-" Close the current tab; when it has changes, ask what to do with them.
-function! s:close_asked() abort
-  let buffer = s:active()
-  if !buffer || !getbufvar(buffer, '&modified')
-    return keepingtabs#close(0, 0)
+" Close the tab of {buffer}; when it has changes, ask what to do with them.
+function! s:close_asked(buffer) abort
+  let number = index(keepingtabs#files(), a:buffer) + 1
+  if !number || !getbufvar(a:buffer, '&modified')
+    return keepingtabs#close(number, 0)
   endif
+  let name = fnamemodify(bufname(a:buffer), ':t')
   redraw
-  call s:hint('It has changes. w: write and close  x: close and lose them  other key: keep')
+  call s:hint(s:cut(name ==# '' ? '[No Name]' : strtrans(name), 20)
+        \ . ' has changes: w write and close, x lose them, other key: keep')
   let key = s:key()
+  redraw
+  echo ''
   if key ==# 'x'
-    call keepingtabs#close(0, 1)
+    call keepingtabs#close(number, 1)
   elseif key ==# 'w' && s:file_window()
+    let shown = bufnr('%')
     try
-      call keepingtabs#show(buffer)
+      call keepingtabs#show(a:buffer)
       write
-      call keepingtabs#close(0, 0)
+      if shown != a:buffer
+        call keepingtabs#show(shown)
+      endif
+      call keepingtabs#close(number, 0)
     catch
       call s:failed()
     endtry

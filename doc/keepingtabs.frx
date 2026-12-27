@@ -23,10 +23,11 @@ SOMMAIRE                                                *keepingtabs-contents*
 La premiere ligne de l'ecran montre les fichiers ouverts et, a droite, le nom
 du fichier courant, surligne (|keepingtabs-name|) : >
 
-     1 brew.sh E2 W1 | 2 coffee.lua* | 3 notes.md               coffee.lua
+     1 brew.sh E2 W1 x | 2 coffee.lua* x | 3 notes.md x         coffee.lua
 <
     *           le fichier a des changements non ecrits
     E2 W1       2 erreurs et 1 alerte, voir |keepingtabs-problems|
+    x           un clic dessus ferme l'onglet, voir |g:keepingtabs_cross|
     <3   4>     3 autres onglets a gauche, 4 autres a droite
     tab 1/2     la page d'onglets de Vim, quand il y en a plusieurs
 
@@ -79,8 +80,9 @@ qu'elles deviennent, par exemple ":KeepingTabs quit". Voir
 ==============================================================================
 3. SOURIS ET TOUCHES                                    *keepingtabs-mappings*
 
-En mode normal, un clic sur un onglet y va. Un clic sur "<3" ou "4>" va au
-premier fichier laisse de cote dans cette direction.
+En mode normal, un clic sur un onglet y va, et un clic sur le "x" au bout le
+ferme. S'il a des changements, le plugin demande quoi en faire. Un clic sur
+"<3" ou "4>" va au premier fichier laisse de cote dans cette direction.
 
 En mode normal, un nombre seul va a l'onglet : 3 pour l'onglet 3, 12 pour
 l'onglet 12. Les nombres devant une commande marchent comme d'habitude : apres
@@ -161,6 +163,11 @@ g:keepingtabs_click     Un clic sur un onglet y va. Ajoute "n" a 'mouse' si la
                         tenir une touche pour selectionner du texte (souvent
                         Shift, Option ou Fn). 0 : laisser la souris comme elle
                         est. Defaut : 1
+
+                                                         *g:keepingtabs_cross*
+g:keepingtabs_cross     Montrer un "x" au bout de chaque onglet, pour le
+                        fermer d'un clic. A besoin de |g:keepingtabs_click|.
+                        Defaut : 1
 
                                                           *g:keepingtabs_keys*
 g:keepingtabs_keys      Un nombre seul va a l'onglet. Defaut : 1

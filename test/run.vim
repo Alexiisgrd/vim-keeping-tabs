@@ -10,6 +10,7 @@ execute 'set runtimepath^=' . fnameescape(s:root)
 set columns=80 lines=24
 set tabline=mine showtabline=1
 let g:keepingtabs_name = 0
+let g:keepingtabs_cross = 0
 runtime plugin/keepingtabs.vim
 call keepingtabs#start()
 
@@ -32,6 +33,7 @@ function! s:reset() abort
   endfor
   " The name at the right has its own tests.
   let g:keepingtabs_name = 0
+  let g:keepingtabs_cross = 0
   call keepingtabs#refresh()
 endfunction
 
@@ -484,7 +486,7 @@ function! Test_show() abort
   call assert_equal(['%!keepingtabs#line()', 2], [&tabline, &showtabline])
   call s:reset()
   let names = filter(map(copy(g:tuner_registry['vim-keeping-tabs'].options), 'get(v:val, "on_change", "")'), 'v:val !=# ""')
-  call assert_equal(repeat(['keepingtabs#refresh'], 15), names)
+  call assert_equal(repeat(['keepingtabs#refresh'], 16), names)
 endfunction
 
 " :Tuner hides the line, then sets 'showtabline' as it was before.
@@ -592,6 +594,39 @@ function! Test_mouse() abort
   call s:reset()
 endfunction
 
+function! Test_cross() abort
+  call s:open(['x1.txt', 'x2.txt', 'x3.txt'])
+  let [first, second, third] = s:order
+  call s:set('cross', 1)
+  call assert_equal(' 1 x1.txt x | 2 x2.txt x | 3 x3.txt x', s:screen())
+  " The cross and the space after it close, the rest shows.
+  call keepingtabs#clicked(second)
+  call assert_equal('x2.txt', bufname('%'))
+  call keepingtabs#clicked(-first)
+  call assert_equal(' 1 x2.txt x | 2 x3.txt x', s:screen())
+  call assert_equal('x2.txt', bufname('%'))
+  " Changes: ask first, for a tab that is not the current one too.
+  call setline(1, 'x')
+  call keepingtabs#show(third)
+  call feedkeys("\<Esc>", 't')
+  call keepingtabs#clicked(-second)
+  call assert_equal(1, buflisted(second))
+  " The end of the click is not an answer.
+  call feedkeys("\<LeftRelease>w", 't')
+  call keepingtabs#clicked(-second)
+  call assert_equal([['x'], 'x3.txt'], [readfile('x2.txt'), bufname('%')])
+  call assert_equal(' 1 x3.txt x', s:screen())
+  call delete('x2.txt')
+  call setline(1, 'x')
+  call feedkeys('x', 't')
+  call keepingtabs#clicked(-third)
+  call assert_equal(' 1 [No Name] x', s:screen())
+  " Without the mouse, no cross.
+  call s:set('click', 0)
+  call assert_equal(' 1 [No Name]', s:screen())
+  call s:reset()
+endfunction
+
 function! Test_colorscheme() abort
   for scheme in ['desert', 'default']
     execute 'colorscheme' scheme
@@ -638,7 +673,7 @@ let s:failed = 0
 for s:name in ['Test_line', 'Test_names', 'Test_many', 'Test_problems', 'Test_special',
       \ 'Test_moves', 'Test_close', 'Test_new', 'Test_hidden', 'Test_quit', 'Test_focus', 'Test_up',
       \ 'Test_parts', 'Test_name', 'Test_name_alone', 'Test_tuner', 'Test_show', 'Test_menu', 'Test_digits',
-      \ 'Test_mouse', 'Test_colorscheme', 'Test_french', 'Test_ascii']
+      \ 'Test_mouse', 'Test_cross', 'Test_colorscheme', 'Test_french', 'Test_ascii']
   let v:errors = []
   try
     call call(s:name, [])

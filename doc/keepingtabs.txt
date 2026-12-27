@@ -23,10 +23,11 @@ CONTENTS                                                *keepingtabs-contents*
 The first line of the screen shows the open files, and at the right the name of
 the current one, highlighted (|keepingtabs-name|): >
 
-     1 brew.sh E2 W1 | 2 coffee.lua* | 3 notes.md               coffee.lua
+     1 brew.sh E2 W1 x | 2 coffee.lua* x | 3 notes.md x         coffee.lua
 <
     *           the file has changes that are not written
     E2 W1       2 errors and 1 warning, see |keepingtabs-problems|
+    x           a click on it closes the tab, see |g:keepingtabs_cross|
     <3   4>     3 more tabs to the left, 4 more to the right
     tab 1/2     the tab page of Vim, when there are several
 
@@ -76,8 +77,9 @@ Vim does. ":qa" always leaves Vim. The command line shows what they become,
 ==============================================================================
 3. MOUSE AND KEYS                                       *keepingtabs-mappings*
 
-In Normal mode, a click on a tab goes to it. A click on "<3" or "4>" goes to
-the first file that is left out on that side.
+In Normal mode, a click on a tab goes to it, and a click on the "x" at its end
+closes it. If it has changes, the plugin asks what to do with them. A click on
+"<3" or "4>" goes to the first file that is left out on that side.
 
 In Normal mode, a number alone goes to the tab: 3 for tab 3, 12 for tab 12.
 Counts work as usual: after 3dd or 12G no tab changes. To tell them apart, the
@@ -154,6 +156,10 @@ g:keepingtabs_click     A click on a tab goes to it. Adds "n" to 'mouse' if
                         the cursor too, and the terminal needs a key held to
                         select text (often Shift, Option or Fn). 0: leave
                         the mouse as it is. Default: 1
+
+                                                         *g:keepingtabs_cross*
+g:keepingtabs_cross     Show an "x" at the end of each tab, to close it with a
+                        click. Needs |g:keepingtabs_click|. Default: 1
 
                                                           *g:keepingtabs_keys*
 g:keepingtabs_keys      A number alone goes to the tab. Default: 1
