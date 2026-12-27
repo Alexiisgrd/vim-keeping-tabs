@@ -1,12 +1,13 @@
 # vim-keeping-tabs
 
 **A tab for each open file**, at the top of the screen, with `*` when it is
-modified and the number of its errors and warnings. For every Vim from 8.0 on.
+modified and the number of its errors and warnings, and **the name of the
+current one highlighted** at the top right. For every Vim from 8.0 on.
 
 ![the tabs](assets/demo.gif)
 
 ```
- 1 brew.sh E2 W1 | 2 coffee.lua* | 3 notes.md
+ 1 brew.sh E2 W1 | 2 coffee.lua* | 3 notes.md               coffee.lua
 ```
 
 - **Files, not tab pages**: every file you open has its tab.
@@ -16,6 +17,8 @@ modified and the number of its errors and warnings. For every Vim from 8.0 on.
 - **Click on a tab, or type its number**: `3` goes to tab 3, and `3dd` still
   deletes three lines.
 - **Closing a tab keeps your windows** as they are.
+- **The name always in the same place**, whatever the windows below. It works
+  without the tabs too.
 - **Errors and warnings** from
   [vim-lspkit](https://github.com/Alexiisgrd/vim-lspkit) with nothing to set, or
   from any linter with a small function.
@@ -30,6 +33,10 @@ modified and the number of its errors and warnings. For every Vim from 8.0 on.
 | More files than room | Vim 8.0.0000, alone |
 | --- | --- |
 | ![many files](assets/many.png) | ![Vim 8.0](assets/vim80.png) |
+
+The name alone, without the tabs (`let g:keepingtabs_enabled = 0`):
+
+![the name](assets/name.png)
 
 The options in vim-tuner:
 
@@ -111,6 +118,7 @@ The tabs are there at once. In Normal mode:
 | `:KeepingTabs close` | close the current tab, `close 3` for tab 3 |
 | `:KeepingTabs! close` | close it and lose its changes |
 | `:KeepingTabs` | hide the tabs, or show them again |
+| `:KeepingTabs name` | hide the name at the right, or show it again |
 
 Other keys are yours to map. For example:
 
@@ -142,6 +150,9 @@ let g:keepingtabs_keys = 1           " 3 goes to tab 3
 let g:keepingtabs_delay = 400        " milliseconds to wait for the dd of 3dd
 let g:keepingtabs_length = 30        " longest name, 0: no limit
 let g:keepingtabs_separator = '|'
+let g:keepingtabs_name = 1           " the name at the top right
+let g:keepingtabs_name_path = 'name' " or 'parent', 'relative', 'full'
+let g:keepingtabs_name_length = 40   " longest name, 0: half of the screen
 ```
 
 Errors and warnings from another linter, here ALE:
@@ -157,6 +168,12 @@ autocmd User ALELintPost call keepingtabs#redraw()
 
 Another plugin can show something at the right of the line, see
 `:help keepingtabs-parts`. Everything else is in `:help keepingtabs`.
+
+## Coming from vim-name-drop
+
+The name at the top right was a plugin of its own, now part of this one. Its
+settings still work, `:NameDrop` is `:KeepingTabs name`, and you can remove
+vim-name-drop. See `:help keepingtabs-name-drop`.
 
 ## Running the tests
 

@@ -9,6 +9,7 @@ let s:root = expand('<sfile>:p:h:h')
 execute 'set runtimepath^=' . fnameescape(s:root)
 set columns=80 lines=24
 set tabline=mine showtabline=1
+let g:keepingtabs_name = 0
 runtime plugin/keepingtabs.vim
 call keepingtabs#start()
 
@@ -29,6 +30,8 @@ function! s:reset() abort
   for name in filter(keys(g:), 'v:val =~# "^keepingtabs_"')
     unlet g:[name]
   endfor
+  " The name at the right has its own tests.
+  let g:keepingtabs_name = 0
   call keepingtabs#refresh()
 endfunction
 
@@ -226,6 +229,98 @@ function! Test_parts() abort
   call s:reset()
 endfunction
 
+" What is highlighted at the right.
+function! s:right() abort
+  return matchstr(s:screen(), '\S\+$')
+endfunction
+
+function! Test_name() abort
+  call s:open(['src/deep/main.c', 'b2.txt'])
+  call s:set('name', 1)
+  call assert_match('^ 1 main\.c | 2 b2\.txt \+main\.c$', s:screen())
+  call assert_equal(synIDattr(synIDtrans(hlID('KeepingTabsName')), 'name'), 'Search')
+  call assert_notequal(screenattr(1, 30), screenattr(1, &columns - 3))
+  call assert_equal(screenattr(1, &columns), screenattr(1, &columns - 7))
+  for [path, text] in [['parent', 'deep/main.c'], ['relative', 'src/deep/main.c'], ['nonsense', 'main.c']]
+    call s:set('name_path', path)
+    call assert_equal(text, s:right(), path)
+  endfor
+  call s:set('name_path', 'full')
+  call s:set('name_length', 0)
+  call assert_match('/main\.c$', keepingtabs#name())
+  call s:set('name_path', 'name')
+  execute 'silent file' fnameescape('100%#Error#.c')
+  call assert_equal('100%#Error#.c', s:right())
+  silent file a-very-long-name-that-takes-more-than-its-share.txt
+  call s:set('name_length', 12)
+  call assert_equal('..-share.txt', s:right())
+  call s:set('name_length', 500)
+  for size in [12, 30, 60, 80]
+    let &columns = size
+    let text = keepingtabs#name()
+    call assert_true(strlen(text) <= max([size / 2 - 2, 4]) && text =~# 'xt$', size . text)
+  endfor
+  " In the window of a tool, the last file.
+  buffer b2.txt
+  new
+  setlocal buftype=nofile
+  silent file explorer
+  call assert_equal('b2.txt', s:right())
+  " vim-name-drop is still there: not twice.
+  close
+  call s:set('parts', {'name': {'text': 'TestRight', 'group': 'Title'}})
+  call assert_match('^ 1 \S\+ | 2 b2\.txt \+' . TestRight() . '$', s:screen())
+  call s:reset()
+endfunction
+
+function! Test_name_alone() abort
+  call s:open(['one.c', 'two.c'])
+  " The 'tabline' of the user stays.
+  let g:keepingtabs_name = 1
+  KeepingTabs
+  call assert_equal(['mine', 1], [&tabline, &showtabline])
+  KeepingTabs name
+  call assert_match('already used', execute('KeepingTabs name'))
+  KeepingTabs
+  KeepingTabs name
+  set tabline= showtabline=1
+  call s:set('enabled', 0)
+  call s:set('enabled', 1)
+  KeepingTabs
+  set tabline= showtabline=1
+  call s:set('name', 0)
+  call s:set('name', 1)
+  call assert_match('^ \+one\.c$', s:screen())
+  call assert_equal('', maparg('3', 'n'))
+  call assert_equal(0, keepingtabs#problems_shown())
+  tabnew two.c
+  call setline(1, 'x')
+  call assert_match('^ one\.c  + two\.c \+two\.c$', s:screen())
+  tabonly!
+  KeepingTabs name
+  call assert_equal(['', 1], [&tabline, &showtabline])
+  KeepingTabs name
+  KeepingTabs
+  call assert_match('^ 1 one\.c | 2 two\.c\* \+two\.c$', s:screen())
+  call assert_equal(1, keepingtabs#problems_shown())
+  " One file: only the name.
+  call s:open(['one.c'])
+  call s:set('always', 0)
+  call assert_match('^ \+one\.c$', s:screen())
+  call assert_equal(0, keepingtabs#problems_shown())
+  call s:reset()
+  call s:set('enabled', 0)
+  set tabline=mine showtabline=1
+  call s:reset()
+endfunction
+
+function! Test_tuner() abort
+  let help = join(readfile(s:root . '/doc/keepingtabs.txt'), "\n")
+  for option in g:tuner_registry['vim-keeping-tabs'].options
+    call assert_match('\*g:' . option.name . '\*', help)
+  endfor
+endfunction
+
 function! Test_show() abort
   call s:open(['a7.txt', 'b7.txt'])
   call s:set('always', 0)
@@ -245,7 +340,7 @@ function! Test_show() abort
   call assert_equal(['%!keepingtabs#line()', 2], [&tabline, &showtabline])
   call s:reset()
   let names = filter(map(copy(g:tuner_registry['vim-keeping-tabs'].options), 'get(v:val, "on_change", "")'), 'v:val !=# ""')
-  call assert_equal(repeat(['keepingtabs#refresh'], 9), names)
+  call assert_equal(repeat(['keepingtabs#refresh'], 12), names)
 endfunction
 
 " :Tuner hides the line, then sets 'showtabline' as it was before.
@@ -374,7 +469,7 @@ endfunction
 
 let s:failed = 0
 for s:name in ['Test_line', 'Test_names', 'Test_many', 'Test_problems', 'Test_special',
-      \ 'Test_moves', 'Test_close', 'Test_parts', 'Test_show', 'Test_menu', 'Test_digits',
+      \ 'Test_moves', 'Test_close', 'Test_parts', 'Test_name', 'Test_name_alone', 'Test_tuner', 'Test_show', 'Test_menu', 'Test_digits',
       \ 'Test_mouse', 'Test_colorscheme', 'Test_ascii']
   let v:errors = []
   try

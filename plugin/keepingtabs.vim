@@ -1,5 +1,6 @@
 " keepingtabs.vim - a tab for each open file, at the top of the screen
-" With * when it is modified, and the number of its errors and warnings.
+" With * when it is modified, and the number of its errors and warnings. The
+" name of the current file is highlighted at the right.
 " Requires: Vim 8.0 or later.
 " License:  MIT (see LICENSE)
 
@@ -15,13 +16,21 @@ command! -bar -bang -nargs=* -complete=customlist,s:complete KeepingTabs
       \ call keepingtabs#command(<bang>0, <f-args>)
 
 function! s:complete(lead, line, pos) abort
-  return filter(['next', 'previous', 'close'], 'stridx(v:val, a:lead) == 0')
+  return filter(['next', 'previous', 'close', 'name'], 'stridx(v:val, a:lead) == 0')
 endfunction
 
 nnoremap <silent> <Plug>(keepingtabs-next)     :<C-u>call keepingtabs#move(v:count1)<CR>
 nnoremap <silent> <Plug>(keepingtabs-previous) :<C-u>call keepingtabs#move(-v:count1)<CR>
 nnoremap <silent> <Plug>(keepingtabs-go)       :<C-u>call keepingtabs#go(v:count1)<CR>
 nnoremap <silent> <Plug>(keepingtabs-close)    :<C-u>call keepingtabs#close(0, 0)<CR>
+
+" Coming from vim-name-drop, now part of this plugin: its settings still work.
+for [s:old, s:new] in [['enabled', 'name'], ['path', 'name_path'], ['length', 'name_length']]
+  if exists('g:namedrop_' . s:old) && !exists('g:keepingtabs_' . s:new)
+    let g:keepingtabs_{s:new} = g:namedrop_{s:old}
+  endif
+endfor
+unlet s:old s:new
 
 " Wait for the vimrc and the other plugins.
 if v:vim_did_enter
@@ -42,7 +51,7 @@ let g:tuner_registry['vim-keeping-tabs'] = {
       \ 'description': 'Tabs of the open files, * if modified, errors and warnings (:KeepingTabs).',
       \ 'options': [
       \   {'name': 'keepingtabs_enabled', 'type': 'bool', 'default': 1, 'on_change': 'keepingtabs#refresh',
-      \    'description': 'Show the tabs of the files. 0: the line of Vim.'},
+      \    'description': 'Show the tabs of the files. 0: not the tabs, the name may stay.'},
       \   {'name': 'keepingtabs_always', 'type': 'bool', 'default': 1, 'on_change': 'keepingtabs#refresh',
       \    'description': 'Show them for a single file too. 0: from two files.'},
       \   {'name': 'keepingtabs_numbers', 'type': 'bool', 'default': 1, 'on_change': 'keepingtabs#refresh',
@@ -61,6 +70,13 @@ let g:tuner_registry['vim-keeping-tabs'] = {
       \    'description': 'Longest name, in columns; a longer one is cut. 0: no limit.'},
       \   {'name': 'keepingtabs_separator', 'type': 'string', 'default': '|', 'on_change': 'keepingtabs#refresh',
       \    'description': 'What is between two tabs.'},
+      \   {'name': 'keepingtabs_name', 'type': 'bool', 'default': 1, 'on_change': 'keepingtabs#refresh',
+      \    'description': 'Highlight the name of the current file at the top right, even without the tabs.'},
+      \   {'name': 'keepingtabs_name_path', 'type': 'choice', 'default': 'name',
+      \    'choices': ['name', 'parent', 'relative', 'full'], 'on_change': 'keepingtabs#refresh',
+      \    'description': 'name: main.c. parent: src/main.c. relative: from the current folder. full: the whole path.'},
+      \   {'name': 'keepingtabs_name_length', 'type': 'number', 'default': 40, 'on_change': 'keepingtabs#refresh',
+      \    'description': 'Longest name at the top right, in columns. 0: half of the screen.'},
       \ ]}
 
 let &cpo = s:save_cpo

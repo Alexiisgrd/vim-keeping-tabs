@@ -12,16 +12,18 @@ CONTENTS                                                *keepingtabs-contents*
   3. Mouse and keys .......................... |keepingtabs-mappings|
   4. Options ................................. |keepingtabs-options|
   5. Errors and warnings ..................... |keepingtabs-problems|
-  6. Other plugins ........................... |keepingtabs-parts|
-  7. Colors .................................. |keepingtabs-colors|
-  8. Limits .................................. |keepingtabs-limits|
+  6. The name at the right ................... |keepingtabs-name|
+  7. Other plugins ........................... |keepingtabs-parts|
+  8. Colors .................................. |keepingtabs-colors|
+  9. Limits .................................. |keepingtabs-limits|
 
 ==============================================================================
 1. INTRODUCTION                                            *keepingtabs-intro*
 
-The first line of the screen shows the open files: >
+The first line of the screen shows the open files, and at the right the name of
+the current one, highlighted (|keepingtabs-name|): >
 
-     1 brew.sh E2 W1 | 2 coffee.lua* | 3 notes.md
+     1 brew.sh E2 W1 | 2 coffee.lua* | 3 notes.md               coffee.lua
 <
     *           the file has changes that are not written
     E2 W1       2 errors and 1 warning, see |keepingtabs-problems|
@@ -36,7 +38,10 @@ no tab: the one of the last file stays selected.
 2. COMMANDS                                             *keepingtabs-commands*
 
                                                                 *:KeepingTabs*
-:KeepingTabs            Show the tabs, or go back to the 'tabline' you had.
+:KeepingTabs            Show the tabs, or hide them. The name at the right
+                        stays, or without it the 'tabline' you had comes back.
+
+:KeepingTabs name       Show the name at the right, or hide it.
 
 :KeepingTabs {N}        Go to tab {N}.
 
@@ -130,6 +135,8 @@ g:keepingtabs_length    Longest name, in columns. The start of a longer one is
 g:keepingtabs_separator
                         What is between two tabs. Default: '|'
 
+The options of the name are in |keepingtabs-name|.
+
 ==============================================================================
 5. ERRORS AND WARNINGS             *keepingtabs-problems* *g:keepingtabs_source*
 
@@ -150,7 +157,46 @@ The function is called each time the line is drawn: it has to be fast. After
 an error in it, it is not called again until keepingtabs#refresh().
 
 ==============================================================================
-6. OTHER PLUGINS                      *keepingtabs-parts* *g:keepingtabs_parts*
+6. THE NAME AT THE RIGHT                                    *keepingtabs-name*
+
+The name of the current file is highlighted at the top right, always in the
+same place. In the help, a file explorer or another tool, it is still the name
+of your file. It does not need the tabs: with |g:keepingtabs_enabled| at 0, the
+line has the tab pages of Vim, when there are several, and the name.
+
+                                                          *g:keepingtabs_name*
+g:keepingtabs_name      Show the name. Default: 1
+
+                                                     *g:keepingtabs_name_path*
+g:keepingtabs_name_path
+                        What to show:
+                          'name'        main.c (default)
+                          'parent'      src/main.c, with its folder
+                          'relative'    the path from the current folder
+                          'full'        the whole path
+
+                                                   *g:keepingtabs_name_length*
+g:keepingtabs_name_length
+                        Longest name, in columns. The start of a longer one is
+                        cut. 0: half of the screen, which is the most it takes
+                        anyway. Default: 40
+
+|g:keepingtabs_icon| is for this name too.
+
+                                                          *keepingtabs#name()*
+Without the tabs, a 'tabline' of your own is left as it is. The name can be
+added to it: >
+
+    set tabline=%=%#KeepingTabsName#\ %{keepingtabs#name()}\ 
+<
+                                                       *keepingtabs-name-drop*
+This was a plugin of its own, vim-name-drop. Its settings g:namedrop_enabled,
+g:namedrop_path and g:namedrop_length still work; :NameDrop is now
+":KeepingTabs name", and the group NameDrop is KeepingTabsName. You can remove
+vim-name-drop; while it is there, it shows the name itself.
+
+==============================================================================
+7. OTHER PLUGINS                      *keepingtabs-parts* *g:keepingtabs_parts*
 
 A plugin can show something at the right of the line, by adding it to this
 dictionary, even before this plugin is loaded: >
@@ -158,7 +204,7 @@ dictionary, even before this plugin is loaded: >
     if !exists('g:keepingtabs_parts')
       let g:keepingtabs_parts = {}
     endif
-    let g:keepingtabs_parts['name'] = {'text': 'my#function'}
+    let g:keepingtabs_parts['mine'] = {'text': 'my#function'}
 <
     text        name of a function without argument that returns the text, ''
                 to show nothing. It has to be fast.
@@ -174,13 +220,17 @@ keepingtabs#redraw()    Draw the line again, when a text changed. Does nothing
 keepingtabs#refresh()   Take the options and the parts into account again.
                                                          *keepingtabs#files()*
 keepingtabs#files()     The numbers of the buffers that have a tab, in order.
+                                                *keepingtabs#problems_shown()*
+keepingtabs#problems_shown()
+                        1 when the tabs show the errors of vim-lspkit, which
+                        shows them in the status line otherwise.
                                                         *keepingtabs#errors()*
 keepingtabs#errors()    The functions that failed, with their error.
 
 Test get(g:, 'loaded_keepingtabs', 0) before calling them.
 
 ==============================================================================
-7. COLORS                                                 *keepingtabs-colors*
+8. COLORS                                                 *keepingtabs-colors*
 
 The groups follow the color scheme:
 
@@ -188,6 +238,7 @@ The groups follow the color scheme:
     KeepingTabsOther            the other tabs              |hl-TabLine|
     KeepingTabsFill             the rest of the line        |hl-TabLineFill|
     KeepingTabsMore             "<3", "4>" and "tab 1/2"    |hl-TabLine|
+    KeepingTabsName             the name at the right       |hl-Search|
     KeepingTabsErrorActive      "E2" in the selected tab    |hl-ErrorMsg|
     KeepingTabsErrorOther       "E2" in the other tabs
     KeepingTabsWarningActive    "W1" in the selected tab    |hl-WarningMsg|
@@ -197,7 +248,7 @@ The last four have the color of the errors and warnings, on the background of
 the tab.
 
 ==============================================================================
-8. LIMITS                                                 *keepingtabs-limits*
+9. LIMITS                                                 *keepingtabs-limits*
 
 - Clicks and numbers work in Normal mode only.
 - A macro that goes to a tab with a number does not play back well: the next

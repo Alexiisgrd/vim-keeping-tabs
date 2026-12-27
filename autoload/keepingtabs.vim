@@ -59,6 +59,7 @@ function! s:highlights() abort
   highlight default link KeepingTabsOther  TabLine
   highlight default link KeepingTabsFill   TabLineFill
   highlight default link KeepingTabsMore   TabLine
+  highlight default link KeepingTabsName   Search
   for [name, source] in [['Error', 'ErrorMsg'], ['Warning', 'WarningMsg']]
     for [suffix, base] in [['Active', 'TabLineSel'], ['Other', 'TabLine']]
       let line = 'highlight default KeepingTabs' . name . suffix . ' term=bold cterm=bold gui=bold'
@@ -78,8 +79,21 @@ endfunction
 
 " --------------------------------------------------------------- on and off
 
+" The name at the right, unless another plugin (vim-name-drop) shows it.
+function! s:name_wanted() abort
+  let parts = get(g:, 'keepingtabs_parts', {})
+  return s:opt('name', 1) && !(type(parts) == type({}) && has_key(parts, 'name'))
+endfunction
+
+" The plugin has something to show. For the name only, it does not take the
+" place of a 'tabline' of the user.
+function! s:needed() abort
+  return s:opt('enabled', 1)
+        \ || (s:name_wanted() && (s:on ? s:saved.tabline : &tabline) ==# '')
+endfunction
+
 function! keepingtabs#start() abort
-  if s:opt('enabled', 1)
+  if s:needed()
     call s:enable(1)
   endif
 endfunction
@@ -104,9 +118,14 @@ function! s:enable(force) abort
     autocmd ColorScheme * call s:highlights()
     autocmd OptionSet buftype,buflisted call s:update(0)
     autocmd User LspkitDiagnostics,EyeConChanged call s:update(0)
+    if exists('##DirChanged')
+      autocmd DirChanged * call s:update(0)
+    endif
   augroup END
   call s:unmap()
-  call s:map()
+  if s:opt('enabled', 1)
+    call s:map()
+  endif
   let &tabline = '%!keepingtabs#line()'
   let s:showtabline = s:wanted(0)
   call s:put(s:showtabline, a:force)
@@ -152,11 +171,15 @@ function! keepingtabs#refresh(...) abort
 endfunction
 
 function! s:refresh(force) abort
-  if s:opt('enabled', 1)
+  if s:needed()
     call s:enable(a:force)
     call keepingtabs#redraw()
   else
     call s:disable(a:force)
+  endif
+  " vim-lspkit shows its errors there when the tabs do not.
+  if get(g:, 'loaded_statusquo', 0)
+    call statusquo#redraw()
   endif
 endfunction
 
@@ -168,8 +191,20 @@ function! keepingtabs#redraw() abort
   endif
 endfunction
 
+function! s:tabs_wanted(gone) abort
+  return s:opt('enabled', 1)
+        \ && (s:opt('always', 1) || len(keepingtabs#files(a:gone)) > 1 || tabpagenr('$') > 1)
+endfunction
+
+" The value for 'showtabline'.
 function! s:wanted(gone) abort
-  return s:opt('always', 1) || len(keepingtabs#files(a:gone)) > 1 || tabpagenr('$') > 1 ? 2 : 0
+  return s:tabs_wanted(a:gone) || s:name_wanted() ? 2 : 0
+endfunction
+
+" 1 when the tabs show the errors of vim-lspkit.
+function! keepingtabs#problems_shown() abort
+  return s:on && &tabline ==# '%!keepingtabs#line()' && s:opt('problems', 1)
+        \ && get(g:, 'keepingtabs_source', '') ==# '' && s:tabs_wanted(0)
 endfunction
 
 function! s:enter() abort
@@ -311,8 +346,54 @@ function! s:escape(text) abort
   return substitute(a:text, '%', '%%', 'g')
 endfunction
 
-" The right of the line: the parts of other plugins, then the tab page.
-function! s:right() abort
+" The name of the current file, for the right of the line. In the help, an
+" explorer or another tool, the last file; '' when there is none.
+function! keepingtabs#name() abort
+  let buffer = s:is_file(bufnr('%')) ? bufnr('%') : s:active()
+  if !buffer
+    return ''
+  endif
+  let name = bufname(buffer)
+  let kind = s:opt('name_path', 'name')
+  if name ==# ''
+    let text = '[No Name]'
+  elseif kind ==# 'relative'
+    let text = fnamemodify(name, ':~:.')
+  elseif kind ==# 'full'
+    let text = fnamemodify(name, ':p:~')
+  elseif kind ==# 'parent'
+    let text = join(split(fnamemodify(name, ':p'), '[/\\]')[-2 :], '/')
+  else
+    let text = fnamemodify(name, ':t')
+  endif
+  let icon = s:opt('icon', 1) && get(g:, 'loaded_eyecon', 0) ? eyecon#buffer(buffer) : ''
+  let icon .= icon ==# '' ? '' : ' '
+  " Not more than half of the screen, with a space on each side.
+  let room = &columns / 2 - 2
+  if s:width(icon) + 8 > room
+    let icon = ''
+  endif
+  let length = s:opt('name_length', 40)
+  let limit = max([4, min([length > 0 ? length : room, room - s:width(icon)])])
+  return icon . s:cut(strtrans(text ==# '' ? name : text), limit)
+endfunction
+
+" The tab pages of Vim, when the tabs of the files are off.
+function! s:pages() abort
+  let line = ''
+  for page in tabpagenr('$') > 1 ? range(1, min([tabpagenr('$'), 25])) : []
+    let buffers = tabpagebuflist(page)
+    let name = fnamemodify(bufname(buffers[tabpagewinnr(page) - 1]), ':t')
+    let changed = len(filter(copy(buffers), 'getbufvar(v:val, "&modified")'))
+    let line .= (page == tabpagenr() ? '%#TabLineSel#' : '%#TabLine#') . '%' . page . 'T '
+          \ . (changed ? '+ ' : '') . s:escape(name ==# '' ? '[No Name]' : strtrans(name)) . ' '
+  endfor
+  return line
+endfunction
+
+" The right of the line: the parts of other plugins, the name, then the
+" number of the tab page if {pages}.
+function! s:right(pages) abort
   let line = ''
   let width = 0
   let parts = get(g:, 'keepingtabs_parts', {})
@@ -333,7 +414,12 @@ function! s:right() abort
       let width += s:width(text) + 2
     endif
   endfor
-  if tabpagenr('$') > 1
+  let name = s:name_wanted() ? keepingtabs#name() : ''
+  if name !=# ''
+    let line .= '%#KeepingTabsName# ' . s:escape(name) . ' '
+    let width += s:width(name) + 2
+  endif
+  if a:pages && tabpagenr('$') > 1
     let text = ' tab ' . tabpagenr() . '/' . tabpagenr('$') . ' '
     let line .= '%#KeepingTabsMore#' . text
     let width += strlen(text)
@@ -347,11 +433,17 @@ endfunction
 
 " The value of 'tabline'.
 function! keepingtabs#line() abort
-  let tabs = s:tabs()
-  let [right, taken] = s:right()
+  let shown = s:tabs_wanted(0)
+  let [right, taken] = s:right(shown)
   if taken > &columns / 2
     let [right, taken] = ['', 0]
   endif
+  if !shown
+    let s:spans = []
+    let s:last = '%<' . s:pages() . '%#KeepingTabsFill#%T%=' . right
+    return s:last
+  endif
+  let tabs = s:tabs()
   let room = &columns - taken
   let mark = s:opt('separator', '|')
   let gap = s:width(mark)
@@ -501,7 +593,7 @@ function! keepingtabs#digit(digit) abort
 endfunction
 
 function! s:shown() abort
-  return s:on && &tabline ==# '%!keepingtabs#line()' && getcmdwintype() ==# ''
+  return s:on && &tabline ==# '%!keepingtabs#line()' && getcmdwintype() ==# '' && s:tabs_wanted(0)
         \ && (&showtabline == 2 || (&showtabline == 1 && tabpagenr('$') > 1))
 endfunction
 
@@ -570,13 +662,21 @@ endfunction
 
 " -------------------------------------------------------------------- moves
 
-" :KeepingTabs [next|previous|close [N]|N]
+" :KeepingTabs [next|previous|close [N]|name|N]
 function! keepingtabs#command(bang, ...) abort
   let what = a:0 ? a:1 : ''
   let number = a:0 > 1 ? str2nr(a:2) : 0
   if what ==# ''
-    let g:keepingtabs_enabled = !s:on
+    let g:keepingtabs_enabled = !s:opt('enabled', 1)
     call s:refresh(1)
+  elseif what ==# 'name'
+    let g:keepingtabs_name = !s:opt('name', 1)
+    call s:refresh(1)
+    if get(g:, 'loaded_namedrop', 0)
+      call s:error('vim-name-drop shows the name: use :NameDrop, or remove it')
+    elseif g:keepingtabs_name && !s:on
+      call s:error("'tabline' is already used, see :help keepingtabs-name")
+    endif
   elseif what =~# '^\d\+$'
     call keepingtabs#go(str2nr(what))
   elseif what ==# 'next' || what ==# 'previous'
@@ -584,7 +684,7 @@ function! keepingtabs#command(bang, ...) abort
   elseif what ==# 'close'
     call keepingtabs#close(number, a:bang)
   else
-    call s:error('unknown command "' . what . '" (next, previous, close or a number)')
+    call s:error('unknown command "' . what . '" (next, previous, close, name or a number)')
   endif
 endfunction
 
