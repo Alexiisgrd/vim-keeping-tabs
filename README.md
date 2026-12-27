@@ -9,7 +9,7 @@ current one highlighted** at the top right. For every Vim from 8.0 on.
 ![the tabs](assets/demo.gif)
 
 ```
- 1 brew.sh E2 W1 x | 2 coffee.lua* x | 3 notes.md x         coffee.lua
+ 1 brew.sh E2 W1 | 2 coffee.lua* | 3 notes.md               coffee.lua
 ```
 
 - **Files, not tab pages**: every file you open has its tab.
@@ -18,7 +18,6 @@ current one highlighted** at the top right. For every Vim from 8.0 on.
   each side.
 - **Click on a tab, or type its number**: `3` goes to tab 3, and `3dd` still
   deletes three lines.
-- **A click on the `x`** of a tab closes it; it asks first if there are changes.
 - **From the keyboard**: `CTRL-W` and `Up` goes to the tabs, where the arrows
   move, `a` adds a file and `x` closes one.
 - **No need to save** before you go to another tab: the changes stay there.
@@ -113,7 +112,7 @@ Windows), then run `:helptags ~/.vim/doc`.
 
 The tabs are there at once. In Normal mode:
 
-- **click on a tab** to go to it, or on its `x` to close it;
+- **click on a tab** to go to it;
 - **type its number**: `3`, or `12`. Counts such as `3dd` and `12G` work as
   usual: the plugin waits 0.4 second to see if a command follows.
 
@@ -170,7 +169,6 @@ let g:keepingtabs_numbers = 1
 let g:keepingtabs_icon = 1           " with vim-eye-con
 let g:keepingtabs_problems = 1       " E2 W1
 let g:keepingtabs_click = 1          " a click on a tab goes to it
-let g:keepingtabs_cross = 1          " an x on each tab, a click closes it
 let g:keepingtabs_keys = 1           " 3 goes to tab 3
 let g:keepingtabs_delay = 400        " milliseconds to wait for the dd of 3dd
 let g:keepingtabs_focus = 1          " CTRL-W and Up goes to the tabs

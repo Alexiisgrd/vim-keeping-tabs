@@ -9,7 +9,7 @@ surligné** en haut à droite. Pour tous les Vim depuis 8.0.
 ![les onglets](assets/demo.gif)
 
 ```
- 1 brew.sh E2 W1 x | 2 coffee.lua* x | 3 notes.md x         coffee.lua
+ 1 brew.sh E2 W1 | 2 coffee.lua* | 3 notes.md               coffee.lua
 ```
 
 - **Des fichiers, pas des pages d'onglets** : chaque fichier que vous ouvrez a
@@ -20,8 +20,6 @@ surligné** en haut à droite. Pour tous les Vim depuis 8.0.
   il en reste de chaque côté.
 - **Cliquez sur un onglet, ou tapez son numéro** : `3` va à l'onglet 3, et
   `3dd` supprime toujours trois lignes.
-- **Un clic sur le `x`** d'un onglet le ferme ; il demande d'abord s'il y a des
-  changements.
 - **Au clavier** : `CTRL-W` puis `Haut` va dans les onglets, où les flèches se
   déplacent, `a` ajoute un fichier et `x` en ferme un.
 - **Pas besoin d'enregistrer** avant de changer d'onglet : les changements y
@@ -118,7 +116,7 @@ Windows), puis lancez `:helptags ~/.vim/doc`.
 
 Les onglets sont là tout de suite. En mode normal :
 
-- **cliquez sur un onglet** pour y aller, ou sur son `x` pour le fermer ;
+- **cliquez sur un onglet** pour y aller ;
 - **tapez son numéro** : `3`, ou `12`. Les nombres comme `3dd` et `12G`
   marchent comme d'habitude : le plugin attend 0,4 seconde pour voir si une
   commande suit.
@@ -178,7 +176,6 @@ let g:keepingtabs_numbers = 1
 let g:keepingtabs_icon = 1           " avec vim-eye-con
 let g:keepingtabs_problems = 1       " E2 W1
 let g:keepingtabs_click = 1          " un clic sur un onglet y va
-let g:keepingtabs_cross = 1          " un x par onglet, un clic le ferme
 let g:keepingtabs_keys = 1           " 3 va à l'onglet 3
 let g:keepingtabs_delay = 400        " millisecondes d'attente du dd de 3dd
 let g:keepingtabs_focus = 1          " CTRL-W puis Haut va dans les onglets
